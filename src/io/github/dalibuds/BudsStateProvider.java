@@ -49,7 +49,7 @@ public final class BudsStateProvider extends ContentProvider {
         String caller = getCallingPackage();
         boolean own = Binder.getCallingUid() == Process.myUid();
         boolean scoped = FastConnectPopup.PACKAGE.equals(caller) || MILINK.equals(caller)
-                || SETTINGS.equals(caller);
+                || SETTINGS.equals(caller) || "com.android.bluetooth".equals(caller);
         if ("ready".equals(method) && scoped) {
             synchronized (this) {
                 responding.putBoolean(caller, true);
@@ -91,7 +91,8 @@ public final class BudsStateProvider extends ContentProvider {
             return null;
         }
         if ("registrations".equals(method) && (own || MILINK.equals(caller)
-                || FastConnectPopup.PACKAGE.equals(caller) || "com.android.settings".equals(caller))) {
+                || FastConnectPopup.PACKAGE.equals(caller) || "com.android.settings".equals(caller)
+                || "com.android.bluetooth".equals(caller))) {
             Bundle result = new Bundle();
             ArrayList<String> addresses = new ArrayList<>(preferences().getStringSet(
                     ADDRESSES, java.util.Collections.emptySet()));

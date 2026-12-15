@@ -204,6 +204,7 @@ internal fun AppSettings(
     notice: String?,
     backdrop: Backdrop,
     restart: (List<ScopeTarget>) -> Unit,
+    openMultiBrand: () -> Unit,
 ) {
     var confirmation by remember { mutableStateOf<List<ScopeTarget>?>(null) }
     var choosePresentation by remember { mutableStateOf(false) }
@@ -214,6 +215,11 @@ internal fun AppSettings(
     ) {
         item {
             Section("Hiển thị hệ thống") {
+                if (android.os.Build.VERSION.SDK_INT >= 35) {
+                    ActionRow("Thiết bị đa hãng", "Mở danh sách, điều khiển và cài đặt adapter HyperEars.") {
+                        openMultiBrand()
+                    }
+                }
                 ActionRow("Hiển thị khi kết nối", options.presentation.label()) {
                     choosePresentation = true
                 }
@@ -251,6 +257,7 @@ internal fun AppSettings(
                 ScopeTarget.entries.forEach { target ->
                     val hint = when (target) {
                         ScopeTarget.Bluetooth -> "Khởi động lại tiến trình Bluetooth Xiaomi và tiến trình popup."
+                        ScopeTarget.PlatformBluetooth -> "Nạp lại Bluetooth Android cho adapter đa hãng. Tai nghe sẽ ngắt tạm thời."
                         ScopeTarget.MiLink -> "Dừng MiLink. Hệ thống sẽ nạp lại khi mở Trung tâm thiết bị."
                         ScopeTarget.Settings -> "Dừng Cài đặt. Hệ thống sẽ nạp lại khi m mở Cài đặt."
                     }

@@ -146,3 +146,17 @@ RFCOMM protocol. Android and Xiaomi callbacks route by bonded address, and Focus
 and MiLink consume separate snapshots for each connection. This build still
 registers the verified REDMI Buds 8 Lite pairing. The Xiaomi popup keeps its
 existing Buds 8 Lite model ID and artwork.
+
+## Tích hợp đa hãng HyperEars
+
+Mã HyperEars được ghim tại `c5737a6313f6729c001898aa8a4f1a5b675e01aa` trong
+`vendor/HyperEars`. Khi phát triển cục bộ, chạy `git submodule update --init`.
+`protocol`, `integration` và runtime dùng GPL-3.0-only của HyperEars.
+Các thay đổi riêng của EarBudsGlobal nằm trong `tools/prepare-hyperears.py`.
+
+Trong EarBudsGlobal, mở **Cài đặt → Thiết bị đa hãng** để dùng bảng điều khiển và adapter
+của HyperEars trên Android 15 trở lên. Bật các scope Bluetooth Android, Bluetooth Xiaomi
+và MiLink trong LSPosed, rồi dùng mục **Nạp lại** để khởi động lại các tiến trình tương ứng.
+REDMI Buds 8 Lite đã xác minh trong EarBudsGlobal có mục riêng trong registry và vẫn dùng
+driver BudsLink của EarBudsGlobal. Các tai nghe khác dùng runtime HyperEars theo khả năng
+adapter và dữ liệu xác nhận từ thiết bị.

@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                             }
                             1 -> AppSettings(
                                 options, ::setOption, ::setConnectionPresentation, checkedRoot, scopeBusy, responding,
-                                scopeNotice, backdrop, ::handleScopes,
+                                scopeNotice, backdrop, ::handleScopes, ::openMultiBrand,
                             )
                             2 -> AboutEarbuds(
                                 version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
@@ -375,6 +375,10 @@ class MainActivity : ComponentActivity() {
                 scopeBusy = false
             }
         }
+    }
+
+    private fun openMultiBrand() {
+        startActivity(Intent().setClassName(packageName, "dev.hyperears.MainActivity"))
     }
 
     private fun openLink(url: String) {

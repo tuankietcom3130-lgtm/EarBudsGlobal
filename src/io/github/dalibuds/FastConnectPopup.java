@@ -641,8 +641,8 @@ final class FastConnectPopup {
 
     static void recordStage(Context context, String stage) {
         try (FileOutputStream out = context.createDeviceProtectedStorageContext()
-                .openFileOutput("dali-buds-popup-0.49.txt", Context.MODE_APPEND)) {
-            String marker = "0.49 pid=" + android.os.Process.myPid() + " " + stage + "\n";
+                .openFileOutput("dali-buds-popup-0.50.txt", Context.MODE_APPEND)) {
+            String marker = "0.50 pid=" + android.os.Process.myPid() + " " + stage + "\n";
             out.write(marker.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Unable to record Fast Connect startup", error);

@@ -16,3 +16,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "EarBudsGlobal"
 include(":app")
+
+include(":protocol", ":integration", ":hyperears-runtime")
+project(":protocol").projectDir = file("hyperears/protocol")
+project(":integration").projectDir = file("hyperears/integration")
+project(":hyperears-runtime").projectDir = file("hyperears/runtime")

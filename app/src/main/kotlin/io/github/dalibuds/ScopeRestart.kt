@@ -7,6 +7,8 @@ import java.util.concurrent.TimeUnit
 internal enum class ScopeTarget(val label: String, val packageName: String, val restartCommand: String) {
     Bluetooth("Bluetooth Xiaomi", "com.xiaomi.bluetooth",
         "for pid in $(pidof com.xiaomi.bluetooth com.xiaomi.bluetooth:ui); do kill -TERM \"\$pid\" || exit 1; done"),
+    PlatformBluetooth("Bluetooth Android (đa hãng)", "com.android.bluetooth",
+        "for pid in $(pidof com.android.bluetooth); do kill -TERM \"\$pid\" || exit 1; done"),
     MiLink("MiLink", "com.milink.service", "am force-stop --user current com.milink.service"),
     Settings("Cài đặt hệ thống", "com.android.settings", "am force-stop --user current com.android.settings"),
 }
