@@ -36,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -94,47 +93,44 @@ class MainActivity : ComponentActivity() {
             MiuixTheme(colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 var page by rememberSaveable { mutableStateOf(0) }
                 val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
-                Box(Modifier.fillMaxSize()) {
-                    key(page) {
-                        val scroll = MiuixScrollBehavior()
-                        Scaffold(
-                            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-                            topBar = {
-                                GlassTopAppBar(
-                                    title = topTitles[page],
-                                    scrollBehavior = scroll,
-                                    backdrop = backdrop,
-                                )
-                            },
-                        ) { insets ->
-                            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
-                                .padding(top = insets.calculateTopPadding())) {
-                                when (page) {
-                                    0 -> EarbudsDashboard(
-                                        ui, enrolling, pending, notice, responding,
-                                        requestPermission = {
-                                            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                                        },
-                                        openBluetooth = ::openBluetooth,
-                                        verify = ::verify,
-                                        changeMode = ::changeMode,
-                                        readBattery = { send(it.batteryRequest) },
-                                        openSettings = ::openSettings,
-                                    )
-                                    1 -> AppSettings(
-                                        options, ::setOption, checkedRoot, scopeBusy, responding,
-                                        scopeNotice, backdrop, ::handleScopes,
-                                    )
-                                    2 -> AboutEarbuds(
-                                        version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
-                                        openLink = ::openLink,
-                                    )
-                                }
-                            }
+                val scroll = key(page) { MiuixScrollBehavior() }
+                Scaffold(
+                    modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+                    bottomBar = {
+                        EarbudsNavigation(page, backdrop, onRefresh = ::refreshDevices, onSelect = { page = it })
+                    },
+                    topBar = {
+                        GlassTopAppBar(
+                            title = topTitles[page],
+                            scrollBehavior = scroll,
+                            backdrop = backdrop,
+                        )
+                    },
+                ) { insets ->
+                    Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                        .padding(top = insets.calculateTopPadding())) {
+                        when (page) {
+                            0 -> EarbudsDashboard(
+                                ui, enrolling, pending, notice, responding,
+                                requestPermission = {
+                                    bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                },
+                                openBluetooth = ::openBluetooth,
+                                verify = ::verify,
+                                changeMode = ::changeMode,
+                                readBattery = { send(it.batteryRequest) },
+                                openSettings = ::openSettings,
+                            )
+                            1 -> AppSettings(
+                                options, ::setOption, checkedRoot, scopeBusy, responding,
+                                scopeNotice, backdrop, ::handleScopes,
+                            )
+                            2 -> AboutEarbuds(
+                                version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+                                openLink = ::openLink,
+                            )
                         }
                     }
-                    EarbudsNavigation(page, backdrop, Modifier.align(Alignment.BottomCenter),
-                        onRefresh = ::refreshDevices, onSelect = { page = it })
                 }
             }
         }

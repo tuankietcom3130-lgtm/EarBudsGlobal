@@ -10,7 +10,7 @@ Debug APK được build từ GitHub Actions. Build cục bộ với JDK 17, Gra
 
 Trang chủ dùng thẻ trạng thái và thẻ thiết bị có ảnh REDMI Buds 8 Lite.
 Thanh tab, tiêu đề và hộp thoại xác nhận dùng Miuix Glass 0.9.5-rc06,
-cùng bộ Miuix Symbols. Hình sản phẩm lấy từ [Xiaomi Global](https://www.mi.com/global/product/redmi-buds-8-lite/).
+cùng bộ Miuix Symbols. Bản Glass yêu cầu Android 13 trở lên. Hình sản phẩm lấy từ [Xiaomi Global](https://www.mi.com/global/product/redmi-buds-8-lite/).
 
 ## 0.39 debug
 
