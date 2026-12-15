@@ -65,8 +65,9 @@ final class FocusCard {
                     PendingIntent.getBroadcast(context, 32, disconnect, PendingIntent.FLAG_IMMUTABLE
                             | PendingIntent.FLAG_UPDATE_CURRENT));
 
-            String description = "T " + percent(levels.left) + " · P " + percent(levels.right)
-                    + " · Hộp " + percent(levels.box);
+            EarbudConnection.BatteryLevels displayed = FastConnectPopup.withRetainedCase(context, device, levels);
+            String description = "T " + percent(displayed.left) + " · P " + percent(displayed.right)
+                    + " · Hộp " + percent(displayed.box);
             Icon picture = picture(context);
             Notification.Builder builder = new Notification.Builder(context, tag)
                     .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)

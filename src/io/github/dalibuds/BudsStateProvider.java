@@ -142,24 +142,25 @@ public final class BudsStateProvider extends ContentProvider {
                 return result;
             }
         }
-        if ("readCase".equals(method) && SETTINGS.equals(caller)) {
-            if (!enabled("retainCase")) return null;
-            synchronized (this) {
-                Bundle snapshot = snapshots.get(address(extras));
-                if (snapshot == null) return null;
-                int[] retained = snapshot.getIntArray("batteryRetained");
-                if (retained == null || retained.length != 3) return null;
-                Bundle result = new Bundle();
-                result.putInt("casePercent", retained[2]);
-                return result;
-            }
+        if ("readCase".equals(method) && (SETTINGS.equals(caller) || FastConnectPopup.PACKAGE.equals(caller))) {
+            String target = address(extras);
+            if (!enabled("retainCase") || !BluetoothAdapter.checkBluetoothAddress(target)) return null;
+            Bundle result = new Bundle();
+            result.putInt("casePercent", CaseBattery.forDisplay(-1,
+                    preferences().getInt(caseKey(target), -1), true));
+            return result;
         }
         if (FastConnectPopup.PACKAGE.equals(caller)
                 && ("publish".equals(method) || "clear".equals(method))) {
             synchronized (this) {
                 String address = address(extras);
                 if ("publish".equals(method)) {
-                    if (address == null) return Bundle.EMPTY;
+                    if (!BluetoothAdapter.checkBluetoothAddress(address)) return Bundle.EMPTY;
+                    int[] battery = extras.getIntArray("battery");
+                    int percent = battery != null && battery.length == 3 ? CaseBattery.percent(battery[2]) : -1;
+                    if (percent >= 0 && preferences().getInt(caseKey(address), -1) != percent) {
+                        preferences().edit().putInt(caseKey(address), percent).apply();
+                    }
                     snapshots.put(address, new Bundle(extras));
                 } else if (extras == null) {
                     snapshots.clear();
@@ -182,13 +183,17 @@ public final class BudsStateProvider extends ContentProvider {
         return preferences().getBoolean(option, true);
     }
 
+    private static String caseKey(String address) {
+        return "caseBattery." + address;
+    }
+
     private Bundle forDisplay(Bundle snapshot) {
         Bundle copy = new Bundle(snapshot);
-        if (!enabled("retainCase")) {
-            int[] retained = copy.getIntArray("batteryRetained");
-            if (retained != null && retained.length == 3) {
-                copy.putIntArray("batteryRetained", new int[] {retained[0], retained[1], -1});
-            }
+        int[] retained = copy.getIntArray("batteryRetained");
+        if (retained != null && retained.length == 3) {
+            int percent = CaseBattery.forDisplay(-1,
+                    preferences().getInt(caseKey(address(snapshot)), retained[2]), enabled("retainCase"));
+            copy.putIntArray("batteryRetained", new int[] {retained[0], retained[1], percent});
         }
         return copy;
     }

@@ -55,8 +55,16 @@ final class BudsSession implements EarbudConnection {
 
     @Override public BatteryLevels readBatteryLevels() throws IOException {
         BatteryLevels levels = decodeBattery(deviceInfo);
-        if (levels.hasReadings()) return levels;
-        return decodeBattery(request(GET_INFO, 255, 255, 255, 255).data);
+        if (levels.left >= 0 && levels.right >= 0 && levels.box >= 0) return levels;
+        try {
+            BatteryLevels fresh = decodeBattery(request(GET_INFO, 255, 255, 255, 255).data);
+            return new BatteryLevels(fresh.left >= 0 ? fresh.left : levels.left,
+                    fresh.right >= 0 ? fresh.right : levels.right,
+                    fresh.box >= 0 ? fresh.box : levels.box);
+        } catch (IOException error) {
+            if (levels.hasReadings()) return levels;
+            throw error;
+        }
     }
 
     static BatteryLevels decodeBattery(byte[] info) {

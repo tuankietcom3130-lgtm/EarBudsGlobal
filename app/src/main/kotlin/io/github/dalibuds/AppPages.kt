@@ -224,7 +224,7 @@ internal fun AppSettings(
         }
         item {
             Section("Pin") {
-                ToggleRow("Giữ pin hộp sạc", "Dùng mức pin hộp đọc được gần nhất trong cùng phiên.", options.retainCase) {
+                ToggleRow("Giữ pin hộp sạc", "Hiện mức pin hộp gần nhất của tai nghe khi hộp ngừng báo pin.", options.retainCase) {
                     setOption("retainCase", it)
                 }
             }

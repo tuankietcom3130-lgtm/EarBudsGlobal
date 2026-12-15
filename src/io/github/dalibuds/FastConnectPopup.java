@@ -59,6 +59,7 @@ final class FastConnectPopup {
     private volatile Class<?> hookedService;
     private boolean watchingSplitLoader;
     private volatile Application bluetoothApp;
+    private final SmartConnectionScene scene = new SmartConnectionScene();
     private volatile ConnectionPresentation presentation = ConnectionPresentation.BOTH;
     private boolean focusEnabled = true;
     private static final String SURFACE_ACTION = "io.github.dalibuds.NOISE.";
@@ -740,17 +741,29 @@ final class FastConnectPopup {
         trace(deviceSession, observation + " (attempt " + attempt + ") at +"
                 + (SystemClock.elapsedRealtime() - window) + " ms");
         if (levels != null && levels.right >= 0) deviceSession.measuredRightPercent = levels.right & 127;
-        if (levels != null && levels.left >= 0 && levels.right >= 0 && levels.box >= 0) {
-            deviceSession.reconnectBattery = levels;
-            publishSurfaceBattery(deviceSession, device, levels);
-            showMeasuredBattery(deviceSession, device);
-        } else if (deviceSession.batteryAttempts < MAX_BATTERY_ATTEMPTS) {
-            if (levels != null && levels.hasReadings()) publishSurfaceBattery(deviceSession, device, levels);
+        if (levels != null && levels.hasReadings()) publishSurfaceBattery(deviceSession, device, levels);
+        if (levels != null && levels.left >= 0 && levels.right >= 0) {
+            EarbudConnection.BatteryLevels displayed = withRetainedCase(bluetoothApp, device, levels);
+            if (CaseBattery.percent(displayed.box) >= 0) {
+                deviceSession.reconnectBattery = displayed;
+                showMeasuredBattery(deviceSession, device);
+                return;
+            }
+        }
+        if (deviceSession.batteryAttempts < MAX_BATTERY_ATTEMPTS) {
             if (!hasConnectedProfile(deviceSession)) trace(deviceSession, "Battery retry waiting for A2DP/HFP connected");
             requestBatteryProbe(deviceSession, device);
         } else {
             trace(deviceSession, "Battery read attempts exhausted without all three readings");
         }
+    }
+
+    static EarbudConnection.BatteryLevels withRetainedCase(Context context, BluetoothDevice device,
+            EarbudConnection.BatteryLevels levels) {
+        if (context == null || CaseBattery.percent(levels.box) >= 0) return levels;
+        Bundle cached = BudsStateProvider.call(context, "readCase", BudsStateProvider.target(device.getAddress()));
+        int percent = cached == null ? -1 : cached.getInt("casePercent", -1);
+        return percent >= 0 ? new EarbudConnection.BatteryLevels(levels.left, levels.right, percent) : levels;
     }
 
     private void watchSurfaceOptions(Application app) {
@@ -948,7 +961,8 @@ final class FastConnectPopup {
     private void openWindow(DeviceSession deviceSession, String event) {
         if (!deviceSession.beginReconnect(SystemClock.elapsedRealtime())) return;
         deviceSession.presentation = resolvePresentation();
-        trace(deviceSession, "Reconnect window opened for " + deviceSession.adapter.modelId() + " by " + event);
+        trace(deviceSession, "Reconnect window opened for " + deviceSession.adapter.modelId() + " by " + event
+                + " (presentation=" + deviceSession.presentation + ")");
     }
 
     private synchronized boolean canShowPopup(DeviceSession deviceSession) {
@@ -964,21 +978,10 @@ final class FastConnectPopup {
         ConnectionPresentation mode = presentation;
         if (mode != ConnectionPresentation.SMART) return mode;
         Application app = bluetoothApp;
+        Class<?> service = hookedService;
         if (app == null) return mode.resolve(false);
-        try {
-            android.app.ActivityManager manager = app.getSystemService(android.app.ActivityManager.class);
-            if (manager == null) return mode.resolve(false);
-            java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks = manager.getRunningTasks(1);
-            if (tasks.isEmpty() || tasks.get(0).topActivity == null) return mode.resolve(false);
-            ComponentName top = tasks.get(0).topActivity;
-            android.content.pm.ResolveInfo home = app.getPackageManager().resolveActivity(
-                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
-                    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
-            return mode.resolve(home != null && home.activityInfo != null
-                    && top.getPackageName().equals(home.activityInfo.packageName));
-        } catch (RuntimeException error) {
-            return mode.resolve(false);
-        }
+        ClassLoader loader = service == null ? app.getClassLoader() : service.getClassLoader();
+        return mode.resolve(scene.isHome(app, loader));
     }
 
     private synchronized boolean canShow(DeviceSession deviceSession) {

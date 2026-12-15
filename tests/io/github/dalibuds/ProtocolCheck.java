@@ -25,7 +25,18 @@ public final class ProtocolCheck {
         verifyMiLinkAncMapping();
         verifyDeviceSessions();
         verifyConnectionPresentation();
+        verifyCaseBatteryRetention();
         System.out.println("Protocol vectors, battery decoding, MiLink ANC and charging, device session isolation, and connection presentation passed.");
+    }
+
+    private static void verifyCaseBatteryRetention() {
+        if (CaseBattery.percent(95 | 128) != 95 || CaseBattery.percent(255) != -1
+                || CaseBattery.forDisplay(0, 95, true) != 0
+                || CaseBattery.forDisplay(-1, 95, true) != 95
+                || CaseBattery.forDisplay(-1, 95, false) != -1
+                || CaseBattery.forDisplay(-1, -1, true) != -1) {
+            throw new AssertionError("Cached case battery must preserve only a valid last reading");
+        }
     }
 
     private static void verifyConnectionPresentation() {
