@@ -7,6 +7,9 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
 import android.bluetooth.BluetoothAdapter;
 import android.content.SharedPreferences;
 import java.util.HashSet;
@@ -141,6 +144,19 @@ public final class BudsStateProvider extends ContentProvider {
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
                 return result;
             }
+        }
+        if ("connectionArtwork".equals(method) && FastConnectPopup.PACKAGE.equals(caller)) {
+            Context context = getContext();
+            int id = context.getResources().getIdentifier("redmi_buds_8_lite", "drawable",
+                    context.getPackageName());
+            if (id == 0) return null;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = 2;
+            Bitmap image = BitmapFactory.decodeResource(context.getResources(), id, options);
+            if (image == null) return null;
+            Bundle result = new Bundle();
+            result.putParcelable("icon", Icon.createWithBitmap(image));
+            return result;
         }
         if ("readCase".equals(method) && (SETTINGS.equals(caller) || FastConnectPopup.PACKAGE.equals(caller))) {
             String target = address(extras);

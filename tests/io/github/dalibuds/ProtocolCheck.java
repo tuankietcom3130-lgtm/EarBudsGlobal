@@ -61,6 +61,11 @@ public final class ProtocolCheck {
         DeviceSession second = new DeviceSession("02:00:00:00:00:02", adapter);
         first.beginReconnect(100);
         second.beginReconnect(100);
+        if (!first.confirmAudioConnection() || first.confirmAudioConnection()
+                || second.confirmAudioDisconnection() || !first.confirmAudioDisconnection()
+                || first.confirmAudioDisconnection() || !first.confirmAudioConnection()) {
+            throw new AssertionError("Only real per-device audio transitions should trigger Island hints");
+        }
         first.recordBattery(new EarbudConnection.BatteryLevels(228, 218, 95), 101);
         first.surfaceMode = 1;
         second.recordBattery(new EarbudConnection.BatteryLevels(67, 68, 73), 101);

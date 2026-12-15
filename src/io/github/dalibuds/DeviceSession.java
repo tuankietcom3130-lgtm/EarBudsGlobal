@@ -22,6 +22,8 @@ final class DeviceSession {
     ConnectionPresentation presentation = ConnectionPresentation.BOTH;
     boolean smartPresentation;
     boolean islandDispatched;
+    long connectionIslandAt = -1;
+    private boolean audioConnected;
     boolean popupStarted;
     boolean nativeScanRequested;
     boolean serviceStartRequested;
@@ -54,11 +56,24 @@ final class DeviceSession {
         return true;
     }
 
+    boolean confirmAudioConnection() {
+        if (audioConnected) return false;
+        audioConnected = true;
+        return true;
+    }
+
+    boolean confirmAudioDisconnection() {
+        if (!audioConnected) return false;
+        audioConnected = false;
+        return true;
+    }
+
     void resetReconnect() {
         if (reconnectAt < 0) return;
         reconnectAt = -1;
         smartPresentation = false;
         islandDispatched = false;
+        connectionIslandAt = -1;
         popupStarted = false;
         nativeScanRequested = false;
         serviceStartRequested = false;

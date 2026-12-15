@@ -103,8 +103,7 @@ final class FastConnectPopup {
                 DeviceSession deviceSession = findSession(device);
                 EarbudAdapter adapter = deviceSession == null ? EarbudAdapters.forDevice(device) : deviceSession.adapter;
                 if (adapter == null || !adapter.matchesModel(chain.getArg(5))) return chain.proceed();
-                ConnectionPresentation route = islandPresentation(deviceSession);
-                if (!route.allowsIsland() && toast.getReturnType() == void.class) return null;
+                if (suppressStockIsland(deviceSession) && toast.getReturnType() == void.class) return null;
                 if (deviceSession == null) return chain.proceed();
                 int right = (Integer) chain.getArg(2);
                 int replacement = islandRightBattery(deviceSession, (Integer) chain.getArg(1), right);
@@ -119,13 +118,17 @@ final class FastConnectPopup {
         }
     }
 
-    private synchronized ConnectionPresentation islandPresentation(DeviceSession session) {
-        if (session == null) return resolvePresentation(null);
-        // Once the reconnect window expires, let Xiaomi handle normal in-use battery events.
-        if (!isReconnectWindow(session)) return presentation.resolve(false);
+    private synchronized boolean suppressStockIsland(DeviceSession session) {
+        if (session == null) return !resolvePresentation(null).allowsIsland();
+        // Keep the normal in-use battery hint after our connection Island closes.
+        if (!isReconnectWindow(session)) return !presentation.resolve(false).allowsIsland();
         revisitSmartScene(session);
-        if (session.presentation.allowsIsland()) session.islandDispatched = true;
-        return session.presentation;
+        if (!session.presentation.allowsIsland()) return true;
+        if (session.connectionIslandAt >= 0) {
+            return SystemClock.elapsedRealtime() - session.connectionIslandAt < ConnectionIsland.DISPLAY_MS;
+        }
+        // Leave the first connection hint to the profile event that confirms the audio session.
+        return !hasConnectedProfile(session);
     }
 
     private synchronized int islandRightBattery(DeviceSession deviceSession, int stockLeft, int stockRight) {
@@ -638,8 +641,8 @@ final class FastConnectPopup {
 
     static void recordStage(Context context, String stage) {
         try (FileOutputStream out = context.createDeviceProtectedStorageContext()
-                .openFileOutput("dali-buds-popup-0.45.txt", Context.MODE_APPEND)) {
-            String marker = "0.45 pid=" + android.os.Process.myPid() + " " + stage + "\n";
+                .openFileOutput("dali-buds-popup-0.46.txt", Context.MODE_APPEND)) {
+            String marker = "0.46 pid=" + android.os.Process.myPid() + " " + stage + "\n";
             out.write(marker.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Unable to record Fast Connect startup", error);
@@ -660,6 +663,7 @@ final class FastConnectPopup {
             clearSurface(deviceSession, device);
             deviceSession.headsetState = BluetoothProfile.STATE_DISCONNECTED;
             deviceSession.mediaState = BluetoothProfile.STATE_DISCONNECTED;
+            announceAudioDisconnection(deviceSession, device);
             deviceSession.resetReconnect();
             trace(deviceSession, "ACL disconnected");
             return;
@@ -680,6 +684,7 @@ final class FastConnectPopup {
         if (!deviceSession.aclConnected && deviceSession.headsetState == BluetoothProfile.STATE_DISCONNECTED
                 && deviceSession.mediaState == BluetoothProfile.STATE_DISCONNECTED) {
             clearSurface(deviceSession, device);
+            announceAudioDisconnection(deviceSession, device);
             deviceSession.resetReconnect();
         } else if (state == BluetoothProfile.STATE_CONNECTING || state == BluetoothProfile.STATE_CONNECTED) {
             openWindow(deviceSession, headset ? "HFP" : "A2DP");
@@ -687,6 +692,11 @@ final class FastConnectPopup {
         trace(deviceSession, (headset ? "HFP" : "A2DP") + " state=" + state);
         if (state == BluetoothProfile.STATE_CONNECTED) {
             revisitSmartScene(deviceSession);
+            if (deviceSession.confirmAudioConnection() && deviceSession.presentation.allowsIsland()
+                    && postConnectionIsland(deviceSession, device, true)) {
+                deviceSession.connectionIslandAt = SystemClock.elapsedRealtime();
+                deviceSession.islandDispatched = true;
+            }
             requestBatteryProbe(deviceSession, device);
             requestNativeScan(deviceSession, device);
             showMeasuredBattery(deviceSession, device);
@@ -694,6 +704,20 @@ final class FastConnectPopup {
                 publishSurfaceBattery(deviceSession, device, deviceSession.surfaceBattery);
             }
         }
+    }
+
+    private void announceAudioDisconnection(DeviceSession session, BluetoothDevice device) {
+        if (session.confirmAudioDisconnection() && presentation.resolve(false).allowsIsland()) {
+            postConnectionIsland(session, device, false);
+        }
+    }
+
+    private boolean postConnectionIsland(DeviceSession session, BluetoothDevice device, boolean connected) {
+        Application app = bluetoothApp;
+        if (app == null || !NativeBatteryPopup.isUnlocked(app)) return false;
+        boolean posted = ConnectionIsland.post(app, device, session.adapter, connected);
+        trace(session, "Connection Island " + (connected ? "connected" : "disconnected") + " posted=" + posted);
+        return posted;
     }
 
     private void requestBatteryProbe(DeviceSession deviceSession, BluetoothDevice device) {
