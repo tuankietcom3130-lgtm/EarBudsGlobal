@@ -34,6 +34,7 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 internal val topTitles = listOf("EarBuds Global", "Cài đặt", "Giới thiệu")
 private val navigationLabels = listOf("Trang chủ", "Cài đặt", "Giới thiệu")
@@ -159,21 +160,27 @@ internal fun AppSettings(
                     }
                     ActionRow("Nạp lại " + target.label, hint, !busy) { confirmation = listOf(target) }
                 }
-                confirmation?.let { selected ->
-                    InfoRow("Xác nhận nạp lại", selected.joinToString { it.label })
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton("Hủy", { confirmation = null }, Modifier.weight(1f))
-                        TextButton("Nạp lại", {
-                            confirmation = null
-                            restart(selected)
-                        }, Modifier.weight(1f))
-                    }
-                }
                 if (busy) InfoRow("Đang xử lý", "Chờ trình quản lý root phản hồi.")
                 if (notice != null) Text(notice, Modifier.padding(horizontal = 15.dp, vertical = 10.dp))
             }
         }
     }
+    WindowDialog(
+        show = confirmation != null,
+        title = "Nạp lại phạm vi",
+        summary = confirmation?.joinToString { it.label },
+        onDismissRequest = { confirmation = null },
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton("Hủy", { confirmation = null }, Modifier.weight(1f))
+            TextButton("Nạp lại", {
+                val targets = confirmation.orEmpty()
+                confirmation = null
+                if (targets.isNotEmpty()) restart(targets)
+            }, Modifier.weight(1f))
+        }
+    }
+
 }
 
 @Composable
