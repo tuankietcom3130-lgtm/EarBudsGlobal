@@ -1,0 +1,7 @@
+.gradle/
+**/build/
+local.properties
+tools/
+*.apk
+*.jks
+*.p12

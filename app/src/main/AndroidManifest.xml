@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    >
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <application android:label="EarBuds Global" android:icon="@drawable/ic_earbuds_global"
+        android:description="@string/module_description" android:allowBackup="false"
+        android:hasCode="true">
+        <activity android:name="io.github.dalibuds.MainActivity"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name="io.github.dalibuds.FocusPopupActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="io.github.dalibuds.reconnect.focus"
+            android:launchMode="singleTop" android:theme="@style/FocusPopupTheme" />
+        <provider android:name="io.github.dalibuds.BudsStateProvider"
+            android:authorities="io.github.dalibuds.reconnect.state"
+            android:exported="true" android:directBootAware="true" />
+    </application>
+</manifest>
