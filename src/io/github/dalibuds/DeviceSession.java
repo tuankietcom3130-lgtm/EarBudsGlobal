@@ -20,6 +20,8 @@ final class DeviceSession {
     long reconnectAt = -1;
     private long lastReconnectAt = -1;
     ConnectionPresentation presentation = ConnectionPresentation.BOTH;
+    boolean smartPresentation;
+    boolean islandDispatched;
     boolean popupStarted;
     boolean nativeScanRequested;
     boolean serviceStartRequested;
@@ -55,6 +57,8 @@ final class DeviceSession {
     void resetReconnect() {
         if (reconnectAt < 0) return;
         reconnectAt = -1;
+        smartPresentation = false;
+        islandDispatched = false;
         popupStarted = false;
         nativeScanRequested = false;
         serviceStartRequested = false;

@@ -14,7 +14,7 @@ public final class Entry extends XposedModule {
         if (FastConnectPopup.PACKAGE.equals(process)) fastConnect.watchProcess(this);
         if (BudsStateProvider.SETTINGS.equals(process)) watchSettingsProcess();
         if ((FastConnectPopup.PACKAGE + ":ui").equals(process)) new NativeBatteryPopup().watch(this);
-        String message = "0.39 libxposed loaded in " + process;
+        String message = "0.45 libxposed loaded in " + process;
         Log.i(SettingsRows.TAG, message);
         log(Log.INFO, SettingsRows.TAG, message);
     }
@@ -33,7 +33,7 @@ public final class Entry extends XposedModule {
             return;
         }
         if (!"com.android.settings".equals(parameter.getPackageName())) return;
-        Log.i(SettingsRows.TAG, "0.39 Settings package ready");
+        Log.i(SettingsRows.TAG, "0.45 Settings package ready");
         new SettingsCaseBattery().install(this, parameter.getClassLoader());
         installXiaomiNavigation(parameter.getClassLoader());
         installSegmentedWidget(parameter.getClassLoader());

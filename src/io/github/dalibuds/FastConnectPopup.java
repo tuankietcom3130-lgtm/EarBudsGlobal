@@ -103,8 +103,7 @@ final class FastConnectPopup {
                 DeviceSession deviceSession = findSession(device);
                 EarbudAdapter adapter = deviceSession == null ? EarbudAdapters.forDevice(device) : deviceSession.adapter;
                 if (adapter == null || !adapter.matchesModel(chain.getArg(5))) return chain.proceed();
-                ConnectionPresentation route = deviceSession == null || deviceSession.reconnectAt < 0
-                        ? resolvePresentation() : deviceSession.presentation;
+                ConnectionPresentation route = islandPresentation(deviceSession);
                 if (!route.allowsIsland() && toast.getReturnType() == void.class) return null;
                 if (deviceSession == null) return chain.proceed();
                 int right = (Integer) chain.getArg(2);
@@ -118,6 +117,15 @@ final class FastConnectPopup {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             module.log(Log.WARN, TAG, "Cannot inspect Xiaomi island battery input", error);
         }
+    }
+
+    private synchronized ConnectionPresentation islandPresentation(DeviceSession session) {
+        if (session == null) return resolvePresentation(null);
+        // Once the reconnect window expires, let Xiaomi handle normal in-use battery events.
+        if (!isReconnectWindow(session)) return presentation.resolve(false);
+        revisitSmartScene(session);
+        if (session.presentation.allowsIsland()) session.islandDispatched = true;
+        return session.presentation;
     }
 
     private synchronized int islandRightBattery(DeviceSession deviceSession, int stockLeft, int stockRight) {
@@ -630,8 +638,8 @@ final class FastConnectPopup {
 
     static void recordStage(Context context, String stage) {
         try (FileOutputStream out = context.createDeviceProtectedStorageContext()
-                .openFileOutput("dali-buds-popup-0.39.txt", Context.MODE_APPEND)) {
-            String marker = "0.39 pid=" + android.os.Process.myPid() + " " + stage + "\n";
+                .openFileOutput("dali-buds-popup-0.45.txt", Context.MODE_APPEND)) {
+            String marker = "0.45 pid=" + android.os.Process.myPid() + " " + stage + "\n";
             out.write(marker.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Unable to record Fast Connect startup", error);
@@ -678,6 +686,7 @@ final class FastConnectPopup {
         }
         trace(deviceSession, (headset ? "HFP" : "A2DP") + " state=" + state);
         if (state == BluetoothProfile.STATE_CONNECTED) {
+            revisitSmartScene(deviceSession);
             requestBatteryProbe(deviceSession, device);
             requestNativeScan(deviceSession, device);
             showMeasuredBattery(deviceSession, device);
@@ -746,6 +755,7 @@ final class FastConnectPopup {
             EarbudConnection.BatteryLevels displayed = withRetainedCase(bluetoothApp, device, levels);
             if (CaseBattery.percent(displayed.box) >= 0) {
                 deviceSession.reconnectBattery = displayed;
+                revisitSmartScene(deviceSession);
                 showMeasuredBattery(deviceSession, device);
                 return;
             }
@@ -945,9 +955,12 @@ final class FastConnectPopup {
     }
 
     private void showMeasuredBattery(DeviceSession deviceSession, BluetoothDevice device) {
-        if (deviceSession.reconnectBattery == null
-                || deviceSession.batteryPopupRequested || !canShowPopup(deviceSession)
+        if (deviceSession.batteryPopupRequested || !canShowPopup(deviceSession)
                 || !hasConnectedProfile(deviceSession)) return;
+        if (deviceSession.reconnectBattery == null) {
+            trace(deviceSession, "Popup route waiting for valid earbud and case battery");
+            return;
+        }
         Application app = bluetoothApp;
         if (app == null || !NativeBatteryPopup.isUnlocked(app)) return;
         deviceSession.batteryPopupRequested = true;
@@ -960,7 +973,8 @@ final class FastConnectPopup {
 
     private void openWindow(DeviceSession deviceSession, String event) {
         if (!deviceSession.beginReconnect(SystemClock.elapsedRealtime())) return;
-        deviceSession.presentation = resolvePresentation();
+        deviceSession.smartPresentation = presentation == ConnectionPresentation.SMART;
+        deviceSession.presentation = resolvePresentation(deviceSession);
         trace(deviceSession, "Reconnect window opened for " + deviceSession.adapter.modelId() + " by " + event
                 + " (presentation=" + deviceSession.presentation + ")");
     }
@@ -974,19 +988,35 @@ final class FastConnectPopup {
                 && SystemClock.elapsedRealtime() - deviceSession.reconnectAt < RECONNECT_WINDOW_MS;
     }
 
-    private ConnectionPresentation resolvePresentation() {
+    private void revisitSmartScene(DeviceSession session) {
+        if (!canShow(session) || !session.smartPresentation || session.islandDispatched
+                || session.presentation != ConnectionPresentation.ISLAND) return;
+        session.presentation = ConnectionPresentation.SMART.resolve(detectSmartScene(session).isHome());
+    }
+
+    private ConnectionPresentation resolvePresentation(DeviceSession session) {
         ConnectionPresentation mode = presentation;
         if (mode != ConnectionPresentation.SMART) return mode;
+        return mode.resolve(detectSmartScene(session).isHome());
+    }
+
+    private SmartConnectionScene.Scene detectSmartScene(DeviceSession session) {
         Application app = bluetoothApp;
         Class<?> service = hookedService;
-        if (app == null) return mode.resolve(false);
+        if (app == null) return SmartConnectionScene.Scene.OTHER_OR_UNKNOWN;
         ClassLoader loader = service == null ? app.getClassLoader() : service.getClassLoader();
-        return mode.resolve(scene.isHome(app, loader));
+        SmartConnectionScene.Scene result = scene.detect(app, loader);
+        if (session != null) trace(session, "Smart connection scene: " + result);
+        return result;
+    }
+
+    private boolean isReconnectWindow(DeviceSession session) {
+        return session != null && session.reconnectAt >= 0
+                && SystemClock.elapsedRealtime() - session.reconnectAt < RECONNECT_WINDOW_MS;
     }
 
     private synchronized boolean canShow(DeviceSession deviceSession) {
-        return deviceSession != null && deviceSession.reconnectAt >= 0 && !deviceSession.popupStarted
-                && SystemClock.elapsedRealtime() - deviceSession.reconnectAt < RECONNECT_WINDOW_MS;
+        return isReconnectWindow(deviceSession) && !deviceSession.popupStarted;
     }
 
     private synchronized void markPopupStarted(DeviceSession deviceSession) {

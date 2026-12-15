@@ -12,25 +12,36 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.List;
 
-/** Prefer the Fast Connect plugin's scene decision, as HyperEars does for HyperOS. */
+/** Resolve Smart mode using the Xiaomi scene checker and Android's home task. */
 final class SmartConnectionScene {
     private static final String PREFIX = "com.android.bluetooth.ble.app.fastconnect.";
     private ClassLoader previousLoader;
     private Method checker;
+    private static final ComponentName MIUI_HOME =
+            new ComponentName("com.miui.home", "com.miui.home.launcher.Launcher");
 
-    synchronized boolean isHome(Context context, ClassLoader splitLoader) {
+    enum Scene {
+        XIAOMI_HOME, HOME_TASK, OTHER_OR_UNKNOWN;
+
+        boolean isHome() {
+            return this != OTHER_OR_UNKNOWN;
+        }
+    }
+
+    synchronized Scene detect(Context context, ClassLoader splitLoader) {
         if (splitLoader != previousLoader || checker == null) {
             previousLoader = splitLoader;
             checker = findChecker(splitLoader);
         }
         if (checker != null) {
             try {
-                return Boolean.TRUE.equals(checker.invoke(null, context));
+                if (Boolean.TRUE.equals(checker.invoke(null, context))) return Scene.XIAOMI_HOME;
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
                 // Continue with the task information when a ROM-specific checker is unavailable.
             }
         }
-        return homeTask(context);
+        // The plugin can return false when its process list does not include the launcher.
+        return homeTask(context) ? Scene.HOME_TASK : Scene.OTHER_OR_UNKNOWN;
     }
 
     private static Method findChecker(ClassLoader loader) {
@@ -59,15 +70,19 @@ final class SmartConnectionScene {
             List<ActivityManager.RunningTaskInfo> tasks = manager.getRunningTasks(1);
             if (tasks.isEmpty()) return false;
             ActivityManager.RunningTaskInfo task = tasks.get(0);
-            if (task.configuration.windowConfiguration.getActivityType() == 2) return true; // ACTIVITY_TYPE_HOME
+            // Task visibility can be filtered for this UID, leaving home behind a foreground app.
+            if (!task.isFocused) return false;
             ComponentName top = task.topActivity;
-            if (top == null) return false;
-            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            ComponentName base = task.baseActivity;
+            if (MIUI_HOME.equals(top) || MIUI_HOME.equals(base)) return true;
             if (task.baseIntent != null && task.baseIntent.hasCategory(Intent.CATEGORY_HOME)) return true;
+            if (task.configuration.windowConfiguration.getActivityType() == 2) return true; // ACTIVITY_TYPE_HOME
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
             PackageManager packages = context.getPackageManager();
             for (ResolveInfo info : packages.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY)) {
-                if (info.activityInfo != null && top.getPackageName().equals(info.activityInfo.packageName)
-                        && top.getClassName().equals(info.activityInfo.name)) return true;
+                if (info.activityInfo == null) continue;
+                ComponentName component = new ComponentName(info.activityInfo.packageName, info.activityInfo.name);
+                if (component.equals(top) || component.equals(base)) return true;
             }
         } catch (RuntimeException | LinkageError ignored) {
             // Xiaomi may restrict task visibility. A missing result leaves the island path available.

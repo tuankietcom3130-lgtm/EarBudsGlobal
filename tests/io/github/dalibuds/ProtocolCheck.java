@@ -70,9 +70,12 @@ public final class ProtocolCheck {
             throw new AssertionError("Battery, case retention or ANC leaked across sessions");
         }
         long previous = first.reconnectAt;
+        first.smartPresentation = true;
+        first.islandDispatched = true;
         first.resetReconnect();
         first.beginReconnect(100);
-        if (first.reconnectAt == previous || second.reconnectAt != previous) {
+        if (first.reconnectAt == previous || second.reconnectAt != previous
+                || first.smartPresentation || first.islandDispatched) {
             throw new AssertionError("Reconnect did not invalidate only the old session");
         }
     }
