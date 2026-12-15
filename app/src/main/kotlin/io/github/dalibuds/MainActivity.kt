@@ -26,7 +26,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,7 +48,6 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -261,7 +259,14 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshDevices() {
         refresh()
-        ui.devices.mapNotNull { it.batteryRequest }.forEach { send(it) }
+        val requests = ui.devices.mapNotNull { it.batteryRequest }
+        val requested = requests.count { send(it) }
+        val message = when {
+            requested > 0 -> "Đã yêu cầu đọc lại pin"
+            requests.isEmpty() -> "Đã làm mới danh sách thiết bị"
+            else -> return
+        }
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun setOption(key: String, value: Boolean) {
@@ -338,7 +343,7 @@ private fun EarbudsDashboard(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { IntegrationStatus(responding, dashboard.devices.count { it.snapshot != null }) }
+        item { IntegrationStatus(responding) }
         if (notice != null) item { Card(insideMargin = PaddingValues(16.dp)) { Text(notice) } }
         if (!dashboard.allowed) {
             item {
@@ -413,47 +418,18 @@ private fun DeviceCard(
                 contentScale = ContentScale.Crop,
             )
             if (snapshot != null) {
-                val battery = snapshot.getIntArray("battery")
-                val retained = snapshot.getIntArray("batteryRetained")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Tai trái", "Tai phải", "Hộp sạc").forEachIndexed { index, label ->
-                        val raw = battery?.getOrNull(index) ?: -1
-                        val last = retained?.getOrNull(index) ?: -1
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(label, fontSize = 13.sp)
-                            Text(batteryLabel(raw, last), fontSize = 19.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-                if ((0..2).any { (battery?.getOrNull(it) ?: -1) < 0 && (retained?.getOrNull(it) ?: -1) >= 0 }) {
-                    Text("* Mức pin ghi nhận gần nhất", fontSize = 13.sp)
-                }
-                if (pending?.address == earbud.device.address) {
-                    Text("Đang đổi chế độ…", fontSize = 13.sp)
-                } else if (mode == -1) {
-                    Text("Đang chờ trạng thái kiểm soát tiếng ồn", fontSize = 13.sp)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(2 to "Xuyên âm", 1 to "Chống ồn", 0 to "Tắt").forEach { (value, label) ->
-                        TextButton(
-                            text = label,
-                            modifier = Modifier.weight(1f),
-                            insideMargin = PaddingValues(3.dp),
-                            colors = if (mode == value) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
-                            enabled = pending == null,
-                            onClick = { changeMode(value) },
-                        )
-                    }
-                }
-                TextButton("Cập nhật pin", readBattery, Modifier.fillMaxWidth())
+                EarbudControls(
+                    battery = snapshot.getIntArray("battery"),
+                    retained = snapshot.getIntArray("batteryRetained"),
+                    mode = mode,
+                    switching = pending?.address == earbud.device.address,
+                    commandEnabled = pending == null,
+                    changeMode = changeMode,
+                )
+                TextButton("Đọc lại pin", readBattery, Modifier.fillMaxWidth())
             }
             TextButton("Cài đặt Xiaomi và EQ", openSettings, Modifier.fillMaxWidth())
         }
     }
 }
 
-private fun batteryLabel(raw: Int, retained: Int): String = when {
-    raw >= 0 -> (raw and 127).toString() + if ((raw and 128) != 0) "% ⚡" else "%"
-    retained >= 0 -> retained.toString() + "%*"
-    else -> "–"
-}

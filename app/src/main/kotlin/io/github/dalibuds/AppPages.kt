@@ -39,12 +39,14 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
+import top.yukonga.miuix.kmp.icon.symbol.Bluetooth
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 internal val topTitles = listOf("EarBuds Global", "Cài đặt", "Giới thiệu")
@@ -84,7 +86,7 @@ internal fun EarbudsNavigation(
                     backdrop = backdrop,
                     size = GlassNavigationBarDefaults.Height,
                 ) {
-                    Symbol(MiuixIcons.Symbol.Refresh, "Cập nhật thiết bị",
+                    Symbol(MiuixIcons.Symbol.Refresh, "Làm mới danh sách và đọc lại pin",
                         tint = MiuixTheme.colorScheme.onBackground)
                 }
             }
@@ -93,10 +95,40 @@ internal fun EarbudsNavigation(
 }
 
 @Composable
-internal fun IntegrationStatus(responding: Set<ScopeTarget>, connected: Int) {
+internal fun IntegrationStatus(responding: Set<ScopeTarget>) {
     val bluetooth = ScopeTarget.Bluetooth in responding
+    val settings = ScopeTarget.Settings in responding
     val miLink = ScopeTarget.MiLink in responding
-    val ready = bluetooth && miLink
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatusCard(
+            title = "Mô-đun LSPosed",
+            detail = when {
+                bluetooth -> "Bluetooth đã phản hồi"
+                settings -> "Cài đặt đã phản hồi"
+                else -> "Chưa thấy mô-đun phản hồi"
+            },
+            ready = bluetooth || settings,
+            icon = MiuixIcons.Symbol.AuthenticityCheck,
+            modifier = Modifier.weight(1f),
+        )
+        StatusCard(
+            title = "MiLink",
+            detail = if (miLink) "Đã phản hồi" else "Mở Trung tâm thiết bị",
+            ready = miLink,
+            icon = MiuixIcons.Symbol.Bluetooth,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun StatusCard(
+    title: String,
+    detail: String,
+    ready: Boolean,
+    icon: VariableSymbol,
+    modifier: Modifier,
+) {
     val dark = isSystemInDarkTheme()
     val accent = if (ready) {
         if (dark) Color(0xFF82DBAC) else Color(0xFF146942)
@@ -109,42 +141,15 @@ internal fun IntegrationStatus(responding: Set<ScopeTarget>, connected: Int) {
         if (dark) Color(0xFF39301D) else Color(0xFFFFF1D5)
     }
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 17.dp),
+        modifier = modifier,
+        insideMargin = PaddingValues(horizontal = 13.dp, vertical = 14.dp),
         colors = CardDefaults.defaultColors(color = background),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(
-                    text = when {
-                        !bluetooth -> "Chờ Bluetooth Xiaomi"
-                        !miLink -> "Chờ MiLink"
-                        else -> "Tích hợp đang hoạt động"
-                    },
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    when {
-                        !bluetooth -> "Kiểm tra phạm vi Bluetooth Xiaomi trong Cài đặt."
-                        !miLink -> "Mở Trung tâm thiết bị để nạp MiLink."
-                        else -> "Bluetooth Xiaomi và MiLink đã phản hồi."
-                    },
-                    fontSize = 14.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            Symbol(if (ready) MiuixIcons.Symbol.AuthenticityCheck else MiuixIcons.Symbol.Info,
-                contentDescription = null, modifier = Modifier.size(40.dp), tint = accent)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Symbol(icon, null, Modifier.size(23.dp), tint = accent)
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(detail, fontSize = 12.sp, color = accent)
         }
-        Text(
-            if (connected == 0) "Chưa có tai nghe đang điều khiển"
-            else connected.toString() + " tai nghe đang điều khiển",
-            modifier = Modifier.padding(top = 14.dp),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = accent,
-        )
     }
 }
 
