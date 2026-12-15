@@ -17,6 +17,23 @@ public final class DashboardBridge {
 
     public static Uri stateUri() { return BudsStateProvider.URI; }
 
+    public static Bundle options(Context context) {
+        return BudsStateProvider.call(context, "options", null);
+    }
+
+    public static boolean setOption(Context context, String key, boolean enabled) {
+        Bundle args = new Bundle();
+        args.putString("key", key);
+        args.putBoolean("enabled", enabled);
+        return BudsStateProvider.call(context, "setOption", args) != null;
+    }
+
+    public static void resetReady(Context context, String scope) {
+        Bundle args = new Bundle();
+        args.putString("scope", scope);
+        BudsStateProvider.call(context, "resetReady", args);
+    }
+
     public static Bundle dashboard(Context context) {
         return BudsStateProvider.call(context, "dashboard", null);
     }

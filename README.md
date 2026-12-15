@@ -6,6 +6,14 @@ Ghép nối và kết nối tai nghe trong Bluetooth, mở EarBuds Global, cấp
 
 Debug APK được build từ GitHub Actions. Build cục bộ với JDK 17, Gradle 9.4.1, Android SDK 37 và `gradle :app:assembleDebug`. Chữ ký debug GitHub khác bản 0.37 thử nghiệm.
 
+## 0.39 debug
+
+Trang chủ hiển thị phản hồi của mô-đun và các phiên tai nghe. Cài đặt có công tắc
+popup kết nối, thông báo pin Focus và giữ pin hộp theo phiên. Nút nạp lại phạm vi
+đòi quyền root từ trình quản lý của máy và yêu cầu người dùng chọn phạm vi.
+Bluetooth Xiaomi được nạp lại bằng cách dừng đúng hai tiến trình của gói;
+MiLink và Cài đặt được hệ thống mở lại khi dùng trang tương ứng.
+
 ## Lịch sử Dali Buds
 
 # Dali Buds 8 Lite Settings

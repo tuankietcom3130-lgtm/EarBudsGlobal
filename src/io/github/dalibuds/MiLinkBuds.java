@@ -165,6 +165,7 @@ final class MiLinkBuds {
         }
         installNavigation();
         installDaliBattery();
+        BudsStateProvider.call(app, "ready", null);
         refresh();
     }
 
@@ -212,7 +213,9 @@ final class MiLinkBuds {
     private static boolean batteryChanged(Bundle previous, Bundle current) {
         if (previous == null || current == null) return previous != current;
         return previous.getLong("session") != current.getLong("session")
-                || previous.getLong("batteryAt") != current.getLong("batteryAt");
+                || previous.getLong("batteryAt") != current.getLong("batteryAt")
+                || !java.util.Arrays.equals(previous.getIntArray("batteryRetained"),
+                        current.getIntArray("batteryRetained"));
     }
 
     // Port of HyperEars notifyHeadsetPropertyChanged / propertyChangeListeners.

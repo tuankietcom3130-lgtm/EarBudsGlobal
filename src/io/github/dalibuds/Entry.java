@@ -12,8 +12,9 @@ public final class Entry extends XposedModule {
     @Override public void onModuleLoaded(ModuleLoadedParam parameter) {
         String process = parameter.getProcessName();
         if (FastConnectPopup.PACKAGE.equals(process)) fastConnect.watchProcess(this);
+        if (BudsStateProvider.SETTINGS.equals(process)) watchSettingsProcess();
         if ((FastConnectPopup.PACKAGE + ":ui").equals(process)) new NativeBatteryPopup().watch(this);
-        String message = "0.38 libxposed loaded in " + process;
+        String message = "0.39 libxposed loaded in " + process;
         Log.i(SettingsRows.TAG, message);
         log(Log.INFO, SettingsRows.TAG, message);
     }
@@ -32,7 +33,7 @@ public final class Entry extends XposedModule {
             return;
         }
         if (!"com.android.settings".equals(parameter.getPackageName())) return;
-        Log.i(SettingsRows.TAG, "0.38 Settings package ready");
+        Log.i(SettingsRows.TAG, "0.39 Settings package ready");
         new SettingsCaseBattery().install(this, parameter.getClassLoader());
         installXiaomiNavigation(parameter.getClassLoader());
         installSegmentedWidget(parameter.getClassLoader());
@@ -46,6 +47,23 @@ public final class Entry extends XposedModule {
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 Log.w(SettingsRows.TAG, "Unable to register " + name, error);
             }
+        }
+    }
+
+    private void watchSettingsProcess() {
+        try {
+            Method creation = android.app.Instrumentation.class.getDeclaredMethod(
+                    "callApplicationOnCreate", android.app.Application.class);
+            hook(creation).intercept(chain -> {
+                Object result = chain.proceed();
+                android.app.Application app = (android.app.Application) chain.getArg(0);
+                if (BudsStateProvider.SETTINGS.equals(app.getPackageName())) {
+                    BudsStateProvider.call(app, "ready", null);
+                }
+                return result;
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            Log.w(SettingsRows.TAG, "Cannot observe Settings startup", error);
         }
     }
 

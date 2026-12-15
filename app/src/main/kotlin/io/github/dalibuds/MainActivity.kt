@@ -18,6 +18,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -54,6 +61,11 @@ class MainActivity : ComponentActivity() {
     private var enrolling: String? by mutableStateOf(null)
     private var pending: PendingMode? by mutableStateOf(null)
     private var notice: String? by mutableStateOf(null)
+    private var scopeNotice: String? by mutableStateOf(null)
+    private var checkedRoot: Boolean? by mutableStateOf(null)
+    private var scopeBusy by mutableStateOf(false)
+    private var responding by mutableStateOf(emptySet<ScopeTarget>())
+    private var options by mutableStateOf(IntegrationOptions())
     private val handler = Handler(Looper.getMainLooper())
     private val expireCommand = Runnable {
         pending = null
@@ -72,15 +84,39 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MiuixTheme(colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                EarbudsDashboard(
-                    ui, enrolling, pending, notice,
-                    requestPermission = { bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) },
-                    openBluetooth = ::openBluetooth,
-                    verify = ::verify,
-                    changeMode = ::changeMode,
-                    readBattery = { send(it.batteryRequest) },
-                    openSettings = ::openSettings,
-                )
+                var page by rememberSaveable { mutableStateOf(0) }
+                key(page) {
+                    val scroll = MiuixScrollBehavior()
+                    Scaffold(
+                        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+                        topBar = { TopAppBar(title = topTitles[page], scrollBehavior = scroll) },
+                        bottomBar = { EarbudsNavigation(page) { page = it } },
+                    ) { insets ->
+                        Box(Modifier.fillMaxSize().padding(insets)) {
+                            when (page) {
+                                0 -> EarbudsDashboard(
+                                    ui, enrolling, pending, notice, responding,
+                                    requestPermission = {
+                                        bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                    },
+                                    openBluetooth = ::openBluetooth,
+                                    verify = ::verify,
+                                    changeMode = ::changeMode,
+                                    readBattery = { send(it.batteryRequest) },
+                                    openSettings = ::openSettings,
+                                )
+                                1 -> AppSettings(
+                                    options, ::setOption, checkedRoot, scopeBusy, responding,
+                                    scopeNotice, ::handleScopes,
+                                )
+                                2 -> AboutEarbuds(
+                                    version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+                                    openLink = ::openLink,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -104,6 +140,15 @@ class MainActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun refresh() {
+        val state = DashboardBridge.dashboard(this)
+        val replies = state?.getBundle("responding")
+        responding = ScopeTarget.entries.filter { replies?.getBoolean(it.packageName) == true }.toSet()
+        val config = DashboardBridge.options(this)
+        options = IntegrationOptions(
+            popup = config?.getBoolean("popup", true) ?: true,
+            focus = config?.getBoolean("focus", true) ?: true,
+            retainCase = config?.getBoolean("retainCase", true) ?: true,
+        )
         val allowed = checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         if (!allowed) {
             ui = Dashboard()
@@ -111,7 +156,7 @@ class MainActivity : ComponentActivity() {
         }
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
         val addresses = DashboardBridge.registrations(this)?.getStringArrayList("addresses").orEmpty().toSet()
-        val sessions = DashboardBridge.dashboard(this)?.getParcelableArrayList<Bundle>("devices").orEmpty()
+        val sessions = state?.getParcelableArrayList<Bundle>("devices").orEmpty()
             .associateBy { it.getString("address") }
         val devices = try {
             if (adapter?.isEnabled == true) adapter.bondedDevices.map { device ->
@@ -199,6 +244,49 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun setOption(key: String, value: Boolean) {
+        if (!DashboardBridge.setOption(this, key, value)) scopeNotice = "Chưa lưu được cài đặt."
+        refresh()
+    }
+
+    private fun handleScopes(targets: List<ScopeTarget>) {
+        if (scopeBusy) return
+        scopeBusy = true
+        scopeNotice = null
+        lifecycleScope.launch {
+            try {
+                checkedRoot = withContext(Dispatchers.IO) { ScopeRestart.hasRoot() }
+                if (checkedRoot != true) {
+                    scopeNotice = "Chưa có quyền root. Cấp quyền cho EarBuds Global trong trình quản lý root."
+                    return@launch
+                }
+                if (targets.isEmpty()) return@launch
+                val failed = withContext(Dispatchers.IO) {
+                    targets.filter { target ->
+                        DashboardBridge.resetReady(applicationContext, target.packageName)
+                        !ScopeRestart.restart(target)
+                    }
+                }
+                scopeNotice = if (failed.isEmpty()) {
+                    "Đã gửi lệnh. Mở lại Trung tâm thiết bị hoặc Cài đặt để hệ thống nạp các tiến trình tương ứng."
+                } else {
+                    "Lệnh chưa thành công với " + failed.joinToString { it.label } + "."
+                }
+                refresh()
+            } finally {
+                scopeBusy = false
+            }
+        }
+    }
+
+    private fun openLink(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            scopeNotice = "Máy chưa có trình duyệt để mở liên kết."
+        }
+    }
+
     private fun openBluetooth() = startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
 }
 
@@ -206,7 +294,7 @@ private data class Dashboard(val allowed: Boolean = false, val devices: List<Ear
 
 private data class Earbud(val device: BluetoothDevice, val name: String, val verified: Boolean, val snapshot: Bundle?) {
     @Suppress("DEPRECATION")
-    val batteryRequest get() = snapshot?.getParcelable("batteryRequest") as? PendingIntent
+    val batteryRequest get() = snapshot?.getParcelable<PendingIntent>("batteryRequest")
 }
 
 private data class PendingMode(val address: String, val session: Long, val previousResult: Long, val mode: Int)
@@ -217,6 +305,7 @@ private fun EarbudsDashboard(
     enrolling: String?,
     pending: PendingMode?,
     notice: String?,
+    responding: Set<ScopeTarget>,
     requestPermission: () -> Unit,
     openBluetooth: () -> Unit,
     verify: (Earbud) -> Unit,
@@ -224,50 +313,50 @@ private fun EarbudsDashboard(
     readBattery: (Earbud) -> Unit,
     openSettings: (Earbud) -> Unit,
 ) {
-    Scaffold(topBar = { TopAppBar(title = "EarBuds Global") }) { insets ->
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(insets),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (notice != null) item { Card { Text(notice) } }
-            if (!dashboard.allowed) {
-                item {
-                    Card {
-                        Text("Cho phép truy cập thiết bị ở gần để chọn tai nghe đã ghép nối.")
-                        TextButton("Cấp quyền Bluetooth", requestPermission)
-                    }
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { IntegrationStatus(responding, dashboard.devices.count { it.snapshot != null }) }
+        item { SmallTitle("Thiết bị") }
+        if (notice != null) item { Card { Text(notice) } }
+        if (!dashboard.allowed) {
+            item {
+                Card {
+                    Text("Cho phép truy cập thiết bị ở gần để chọn tai nghe đã ghép nối.")
+                    TextButton("Cấp quyền Bluetooth", requestPermission)
                 }
-            } else if (dashboard.devices.isEmpty()) {
-                item {
-                    Card {
-                        Text("Bật Bluetooth và ghép nối tai nghe trước.")
-                        TextButton("Mở Bluetooth", openBluetooth)
-                    }
+            }
+        } else if (dashboard.devices.isEmpty()) {
+            item {
+                Card {
+                    Text("Bật Bluetooth và ghép nối tai nghe trước.")
+                    TextButton("Mở Bluetooth", openBluetooth)
                 }
-            } else {
-                val verified = dashboard.devices.filter { it.verified }
-                val available = dashboard.devices.filterNot { it.verified }
-                if (verified.isNotEmpty()) item { SmallTitle("Tai nghe của bạn") }
-                items(verified, key = { it.device.address }) { earbud ->
-                    DeviceCard(
-                        earbud,
-                        pending,
-                        changeMode = { changeMode(earbud, it) },
-                        readBattery = { readBattery(earbud) },
-                        openSettings = { openSettings(earbud) },
+            }
+        } else {
+            val verified = dashboard.devices.filter { it.verified }
+            val available = dashboard.devices.filterNot { it.verified }
+            if (verified.isNotEmpty()) item { SmallTitle("Tai nghe của bạn") }
+            items(verified, key = { it.device.address }) { earbud ->
+                DeviceCard(
+                    earbud,
+                    pending,
+                    changeMode = { changeMode(earbud, it) },
+                    readBattery = { readBattery(earbud) },
+                    openSettings = { openSettings(earbud) },
+                )
+            }
+            if (available.isNotEmpty()) item { SmallTitle("Thiết bị đã ghép nối") }
+            items(available, key = { it.device.address }) { earbud ->
+                Card {
+                    Text(earbud.name, fontWeight = FontWeight.SemiBold)
+                    TextButton(
+                        text = if (enrolling == earbud.device.address) "Đang xác minh…" else "Xác minh tai nghe",
+                        enabled = enrolling == null,
+                        onClick = { verify(earbud) },
                     )
-                }
-                if (available.isNotEmpty()) item { SmallTitle("Thiết bị đã ghép nối") }
-                items(available, key = { it.device.address }) { earbud ->
-                    Card {
-                        Text(earbud.name, fontWeight = FontWeight.SemiBold)
-                        TextButton(
-                            text = if (enrolling == earbud.device.address) "Đang xác minh…" else "Xác minh tai nghe",
-                            enabled = enrolling == null,
-                            onClick = { verify(earbud) },
-                        )
-                    }
                 }
             }
         }

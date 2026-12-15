@@ -22,8 +22,12 @@ import java.util.Map;
 public final class BudsStateProvider extends ContentProvider {
     static final Uri URI = Uri.parse("content://io.github.dalibuds.reconnect.state");
     static final Uri REGISTRATIONS = URI.buildUpon().appendPath("registrations").build();
+    static final Uri OPTIONS_URI = URI.buildUpon().appendPath("options").build();
     private static final String ADDRESSES = "addresses";
     static final String MILINK = "com.milink.service";
+    static final String SETTINGS = "com.android.settings";
+    static final String[] OPTIONS = {"popup", "focus", "retainCase"};
+    private final Bundle responding = new Bundle();
     private final Map<String, Bundle> snapshots = new LinkedHashMap<>();
 
     static Bundle target(String address) {
@@ -41,6 +45,40 @@ public final class BudsStateProvider extends ContentProvider {
     @Override public Bundle call(String method, String arg, Bundle extras) {
         String caller = getCallingPackage();
         boolean own = Binder.getCallingUid() == Process.myUid();
+        boolean scoped = FastConnectPopup.PACKAGE.equals(caller) || MILINK.equals(caller)
+                || SETTINGS.equals(caller);
+        if ("ready".equals(method) && scoped) {
+            synchronized (this) {
+                responding.putBoolean(caller, true);
+            }
+            getContext().getContentResolver().notifyChange(URI, null);
+            return Bundle.EMPTY;
+        }
+        if ("resetReady".equals(method) && own && extras != null) {
+            synchronized (this) {
+                String target = extras.getString("scope");
+                responding.remove(target);
+                if (FastConnectPopup.PACKAGE.equals(target)) snapshots.clear();
+            }
+            getContext().getContentResolver().notifyChange(URI, null);
+            return Bundle.EMPTY;
+        }
+        if ("options".equals(method) && (own || scoped)) {
+            Bundle options = new Bundle();
+            for (String key : OPTIONS) options.putBoolean(key, enabled(key));
+            return options;
+        }
+        if ("setOption".equals(method) && own && extras != null) {
+            String requested = extras.getString("key");
+            for (String key : OPTIONS) {
+                if (!key.equals(requested)) continue;
+                preferences().edit().putBoolean(key, extras.getBoolean("enabled")).apply();
+                getContext().getContentResolver().notifyChange(OPTIONS_URI, null);
+                getContext().getContentResolver().notifyChange(URI, null);
+                return Bundle.EMPTY;
+            }
+            return null;
+        }
         if ("registrations".equals(method) && (own || MILINK.equals(caller)
                 || FastConnectPopup.PACKAGE.equals(caller) || "com.android.settings".equals(caller))) {
             Bundle result = new Bundle();
@@ -65,7 +103,8 @@ public final class BudsStateProvider extends ContentProvider {
             synchronized (this) {
                 Bundle result = new Bundle();
                 ArrayList<Bundle> devices = new ArrayList<>();
-                for (Bundle snapshot : snapshots.values()) devices.add(new Bundle(snapshot));
+                for (Bundle snapshot : snapshots.values()) devices.add(forDisplay(snapshot));
+                if (own) result.putBundle("responding", new Bundle(responding));
                 result.putParcelableArrayList("devices", devices);
                 return result;
             }
@@ -73,7 +112,7 @@ public final class BudsStateProvider extends ContentProvider {
         if ("readPopup".equals(method) && Binder.getCallingUid() == Process.myUid()) {
             synchronized (this) {
                 Bundle snapshot = snapshots.get(address(extras));
-                return snapshot == null ? null : new Bundle(snapshot);
+                return snapshot == null ? null : forDisplay(snapshot);
             }
         }
         if ("focusPopup".equals(method) && FastConnectPopup.PACKAGE.equals(caller)) {
@@ -94,7 +133,8 @@ public final class BudsStateProvider extends ContentProvider {
                 return result;
             }
         }
-        if ("readCase".equals(method) && "com.android.settings".equals(caller)) {
+        if ("readCase".equals(method) && SETTINGS.equals(caller)) {
+            if (!enabled("retainCase")) return null;
             synchronized (this) {
                 Bundle snapshot = snapshots.get(address(extras));
                 if (snapshot == null) return null;
@@ -122,6 +162,21 @@ public final class BudsStateProvider extends ContentProvider {
             return Bundle.EMPTY;
         }
         throw new SecurityException("Unsupported Buds state caller");
+    }
+
+    private boolean enabled(String option) {
+        return preferences().getBoolean(option, true);
+    }
+
+    private Bundle forDisplay(Bundle snapshot) {
+        Bundle copy = new Bundle(snapshot);
+        if (!enabled("retainCase")) {
+            int[] retained = copy.getIntArray("batteryRetained");
+            if (retained != null && retained.length == 3) {
+                copy.putIntArray("batteryRetained", new int[] {retained[0], retained[1], -1});
+            }
+        }
+        return copy;
     }
 
     private SharedPreferences preferences() {

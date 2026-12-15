@@ -59,6 +59,8 @@ final class FastConnectPopup {
     private volatile Class<?> hookedService;
     private boolean watchingSplitLoader;
     private volatile Application bluetoothApp;
+    private volatile boolean popupEnabled = true;
+    private boolean focusEnabled = true;
     private static final String SURFACE_ACTION = "io.github.dalibuds.NOISE.";
     private static final int READ_SURFACE_BATTERY = -3;
     private static final int READ_SURFACE_ANC = -2;
@@ -178,6 +180,12 @@ final class FastConnectPopup {
                 }
                 watchConnectionBroadcasts(app);
                 resolveService(module, app.getClassLoader());
+                BudsStateProvider.call(app, "ready", null);
+                try {
+                    watchSurfaceOptions(app);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Could not observe EarBuds Global options", error);
+                }
                 return result;
             });
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -343,7 +351,7 @@ final class FastConnectPopup {
                     Log.w(TAG, "Could not match V1 advertisement to the bonded headset", error);
                     return chain.proceed();
                 }
-                if (!canShow(deviceSession) || !matchesPacket(getDeviceId, chain.getThisObject(),
+                if (!popupEnabled || !canShow(deviceSession) || !matchesPacket(getDeviceId, chain.getThisObject(),
                         packet, 1, deviceSession.adapter)) return chain.proceed();
                 if ((packet[V1_STATE_BYTE] & V1_CONNECTED_BIT) == 0) {
                     Object result = chain.proceed();
@@ -367,7 +375,7 @@ final class FastConnectPopup {
                         if (deviceSession == null) {
                             deviceSession = findSession((BluetoothDevice) machineDevice.invoke(chain.getThisObject()));
                         }
-                        if (canShow(deviceSession)
+                        if (popupEnabled && canShow(deviceSession)
                                 && deviceSession.adapter.matchesModel(advertisementId.invoke(packet))) {
                             trace(deviceSession, "Native V2 advertisement received, case closed="
                                     + advertisementClosed.invoke(packet));
@@ -505,7 +513,7 @@ final class FastConnectPopup {
 
     private void requestNativeScan(DeviceSession deviceSession, BluetoothDevice device) {
         Class<?> serviceClass = hookedService;
-        if (deviceSession.nativeScanRequested || !canShow(deviceSession)) return;
+        if (!popupEnabled || deviceSession.nativeScanRequested || !canShow(deviceSession)) return;
         if (serviceClass == null) {
             trace(deviceSession, "Native scan waiting for Fast Connect class");
             return;
@@ -564,13 +572,15 @@ final class FastConnectPopup {
     }
 
     private synchronized void retryNativeScan(DeviceSession deviceSession, BluetoothDevice device, long window, boolean lastAttempt) {
-        if (window != deviceSession.reconnectAt || deviceSession.nativeScanRequested || !canShow(deviceSession)) return;
+        if (!popupEnabled || window != deviceSession.reconnectAt || deviceSession.nativeScanRequested
+                || !canShow(deviceSession)) return;
         if (lastAttempt) trace(deviceSession, "Final Fast Connect readiness retry");
         requestNativeScan(deviceSession, device);
     }
 
     private synchronized void startNativeScan(DeviceSession deviceSession, Object service, BluetoothDevice device, long window) {
-        if (window != deviceSession.reconnectAt || deviceSession.nativeScanRequested || !canShow(deviceSession)) return;
+        if (!popupEnabled || window != deviceSession.reconnectAt || deviceSession.nativeScanRequested
+                || !canShow(deviceSession)) return;
         try {
             Class<?> serviceClass = service.getClass();
             String id = (String) serviceClass.getMethod("getCachedDeviceId", String.class)
@@ -613,8 +623,8 @@ final class FastConnectPopup {
 
     static void recordStage(Context context, String stage) {
         try (FileOutputStream out = context.createDeviceProtectedStorageContext()
-                .openFileOutput("dali-buds-popup-0.38.txt", Context.MODE_APPEND)) {
-            String marker = "0.38 pid=" + android.os.Process.myPid() + " " + stage + "\n";
+                .openFileOutput("dali-buds-popup-0.39.txt", Context.MODE_APPEND)) {
+            String marker = "0.39 pid=" + android.os.Process.myPid() + " " + stage + "\n";
             out.write(marker.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Unable to record Fast Connect startup", error);
@@ -737,6 +747,32 @@ final class FastConnectPopup {
         }
     }
 
+    private void watchSurfaceOptions(Application app) {
+        app.getContentResolver().registerContentObserver(BudsStateProvider.OPTIONS_URI, false,
+                new android.database.ContentObserver(new Handler(app.getMainLooper())) {
+                    @Override public void onChange(boolean selfChange) { refreshSurfaceOptions(app); }
+                });
+        refreshSurfaceOptions(app);
+    }
+
+    private synchronized void refreshSurfaceOptions(Application app) {
+        Bundle options = BudsStateProvider.call(app, "options", null);
+        if (options == null) return;
+        popupEnabled = options.getBoolean("popup", true);
+        boolean enabled = options.getBoolean("focus", true);
+        if (enabled == focusEnabled) return;
+        focusEnabled = enabled;
+        BluetoothManager manager = app.getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+        if (adapter == null) return;
+        for (DeviceSession session : sessions.values()) {
+            if (!session.surfaceConnected || session.surfaceBattery == null) continue;
+            BluetoothDevice device = adapter.getRemoteDevice(session.address);
+            if (enabled) FocusCard.post(app, device, session.surfaceBattery, session.surfaceActions[0]);
+            else FocusCard.cancel(app, device);
+        }
+    }
+
     private void watchSurfaceActions(Application app) {
         IntentFilter filter = new IntentFilter();
         for (int i = READ_SURFACE_BATTERY; i <= 2; i++) filter.addAction(SURFACE_ACTION + i);
@@ -772,7 +808,7 @@ final class FastConnectPopup {
             deviceSession.surfaceConnected = true;
         }
         publishMiLinkState(deviceSession, device);
-        FocusCard.post(app, device, levels, deviceSession.surfaceActions[0]);
+        if (focusEnabled) FocusCard.post(app, device, levels, deviceSession.surfaceActions[0]);
         if (first) updateSurface(deviceSession, device, READ_SURFACE_ANC, deviceSession.reconnectAt);
     }
 
@@ -890,7 +926,8 @@ final class FastConnectPopup {
     }
 
     private void showMeasuredBattery(DeviceSession deviceSession, BluetoothDevice device) {
-        if (deviceSession.reconnectBattery == null || deviceSession.batteryPopupRequested || !canShow(deviceSession)
+        if (!popupEnabled || deviceSession.reconnectBattery == null
+                || deviceSession.batteryPopupRequested || !canShow(deviceSession)
                 || !hasConnectedProfile(deviceSession)) return;
         Application app = bluetoothApp;
         if (app == null || !NativeBatteryPopup.isUnlocked(app)) return;
