@@ -31,6 +31,8 @@ android {
 
     buildFeatures { compose = true }
 
+    packaging.resources.excludes += setOf("/META-INF/AL2.0", "/META-INF/LGPL2.1", "/DebugProbesKt.bin")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -4,6 +4,9 @@ plugins {
 }
 
 android {
+    sourceSets.named("main") {
+        manifest.srcFile(rootProject.file("vendor/HyperEars/integration/src/main/AndroidManifest.xml"))
+    }
     namespace = "dev.hyperears.integration"
     compileSdk {
         version = release(37) {
@@ -38,7 +41,7 @@ val prepareHyperEarsSources by tasks.registering(Exec::class) {
         generatedSources.get().asFile, "integration")
 }
 android.sourceSets.named("main") {
-    java.setSrcDirs(listOf(generatedSources.get().asFile))
+    kotlin.directories += generatedSources.get().asFile.absolutePath
 }
 tasks.matching { it.name == "preBuild" || it.name.startsWith("compile") }.configureEach {
     dependsOn(prepareHyperEarsSources)

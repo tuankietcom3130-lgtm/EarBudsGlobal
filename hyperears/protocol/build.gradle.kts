@@ -4,10 +4,11 @@ plugins {
 
 android {
     sourceSets.named("main") {
-        java.setSrcDirs(listOf(rootProject.file("vendor/HyperEars/protocol/src/main/java")))
+        kotlin.directories += rootProject.file("vendor/HyperEars/protocol/src/main/java").absolutePath
+        manifest.srcFile(rootProject.file("vendor/HyperEars/protocol/src/main/AndroidManifest.xml"))
     }
     sourceSets.named("test") {
-        java.setSrcDirs(listOf(rootProject.file("vendor/HyperEars/protocol/src/test/java")))
+        kotlin.directories += rootProject.file("vendor/HyperEars/protocol/src/test/java").absolutePath
     }
     namespace = "dev.hyperears.protocol"
     compileSdk {

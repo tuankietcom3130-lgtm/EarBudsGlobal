@@ -67,7 +67,7 @@ val prepareHyperEarsSources by tasks.registering(Exec::class) {
         generatedSources.get().asFile, "runtime")
 }
 android.sourceSets.named("main") {
-    java.setSrcDirs(listOf(generatedSources.get().asFile))
+    kotlin.directories += generatedSources.get().asFile.absolutePath
 }
 tasks.matching { it.name == "preBuild" || it.name.startsWith("compile") }.configureEach {
     dependsOn(prepareHyperEarsSources)
