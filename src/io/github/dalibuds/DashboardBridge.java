@@ -66,6 +66,11 @@ public final class DashboardBridge {
         }
     }
 
+    public static byte[] artwork(Context context, String address) {
+        Bundle result = BudsStateProvider.call(context, "readArtwork", BudsStateProvider.target(address));
+        return result == null ? null : result.getByteArray("artwork");
+    }
+
     public static Intent settings(BluetoothDevice device) {
         // The launcher only calls this for an already verified address.
         return SettingsRows.nativeSettingsIntent(device,

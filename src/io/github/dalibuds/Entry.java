@@ -58,6 +58,7 @@ public final class Entry extends XposedModule {
                 Object result = chain.proceed();
                 android.app.Application app = (android.app.Application) chain.getArg(0);
                 if (BudsStateProvider.SETTINGS.equals(app.getPackageName())) {
+                    app.registerActivityLifecycleCallbacks(new SettingsArtwork());
                     BudsStateProvider.call(app, "ready", null);
                 }
                 return result;

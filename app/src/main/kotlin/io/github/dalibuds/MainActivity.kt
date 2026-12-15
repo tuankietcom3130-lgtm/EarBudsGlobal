@@ -2,6 +2,8 @@
 package io.github.dalibuds
 
 import android.Manifest
+import android.graphics.BitmapFactory
+import android.os.SystemClock
 import android.app.PendingIntent
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -20,6 +22,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.key
@@ -31,10 +34,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -46,11 +54,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -69,8 +80,13 @@ class MainActivity : ComponentActivity() {
     private var scopeNotice: String? by mutableStateOf(null)
     private var checkedRoot: Boolean? by mutableStateOf(null)
     private var scopeBusy by mutableStateOf(false)
+    private var showScopeMenu by mutableStateOf(false)
+    private var refreshing by mutableStateOf(false)
+    private var resumed by mutableStateOf(false)
+    private var moduleScope by mutableStateOf<Set<String>?>(null)
     private var responding by mutableStateOf(emptySet<ScopeTarget>())
     private var options by mutableStateOf(IntegrationOptions())
+    private val lastBatteryRequests = mutableMapOf<String, Long>()
     private val handler = Handler(Looper.getMainLooper())
     private val expireCommand = Runnable {
         pending = null
@@ -87,15 +103,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            ModuleStatus.service.collectLatest { refreshModuleScope() }
+        }
         setContent {
             MiuixTheme(colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 var page by rememberSaveable { mutableStateOf(0) }
                 val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
                 val scroll = key(page) { MiuixScrollBehavior() }
+                LaunchedEffect(page, resumed) {
+                    if (page != 0 || !resumed) return@LaunchedEffect
+                    while (true) {
+                        requestRecentBattery()
+                        delay(20_000)
+                    }
+                }
                 Scaffold(
                     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
                     bottomBar = {
-                        EarbudsNavigation(page, backdrop, onRefresh = ::refreshDevices, onSelect = { page = it })
+                        EarbudsNavigation(page, backdrop, onScopeMenu = { showScopeMenu = true }, onSelect = { page = it })
                     },
                     topBar = {
                         GlassTopAppBar(
@@ -108,17 +134,26 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
                         .padding(top = insets.calculateTopPadding())) {
                         when (page) {
-                            0 -> EarbudsDashboard(
-                                ui, enrolling, pending, notice, responding,
-                                requestPermission = {
-                                    bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                                },
-                                openBluetooth = ::openBluetooth,
-                                verify = ::verify,
-                                changeMode = ::changeMode,
-                                readBattery = { send(it.batteryRequest) },
-                                openSettings = ::openSettings,
-                            )
+                            0 -> PullToRefresh(
+                                isRefreshing = refreshing,
+                                onRefresh = ::refreshDevices,
+                                modifier = Modifier.fillMaxSize(),
+                                topAppBarScrollBehavior = scroll,
+                                refreshTexts = listOf(
+                                    "Kéo xuống để làm mới", "Thả để làm mới", "Đang làm mới", "Đã làm mới",
+                                ),
+                            ) {
+                                EarbudsDashboard(
+                                    ui, enrolling, pending, scopeNotice ?: notice, responding, moduleScope,
+                                    requestPermission = {
+                                        bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                    },
+                                    openBluetooth = ::openBluetooth,
+                                    verify = ::verify,
+                                    changeMode = ::changeMode,
+                                    openSettings = ::openSettings,
+                                )
+                            }
                             1 -> AppSettings(
                                 options, ::setOption, checkedRoot, scopeBusy, responding,
                                 scopeNotice, backdrop, ::handleScopes,
@@ -128,6 +163,13 @@ class MainActivity : ComponentActivity() {
                                 openLink = ::openLink,
                             )
                         }
+                        ScopeMenu(
+                            show = showScopeMenu,
+                            backdrop = backdrop,
+                            busy = scopeBusy,
+                            dismiss = { showScopeMenu = false },
+                            restart = ::handleScopes,
+                        )
                     }
                 }
             }
@@ -141,7 +183,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         refresh()
+        lifecycleScope.launch { refreshModuleScope() }
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
     }
 
     override fun onStop() {
@@ -168,13 +217,16 @@ class MainActivity : ComponentActivity() {
             return
         }
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
-        val addresses = DashboardBridge.registrations(this)?.getStringArrayList("addresses").orEmpty().toSet()
+        val registration = DashboardBridge.registrations(this)
+        val addresses = registration?.getStringArrayList("addresses").orEmpty().toSet()
+        val artwork = registration?.getBundle("artworkVersions")
         val sessions = state?.getParcelableArrayList<Bundle>("devices").orEmpty()
             .associateBy { it.getString("address") }
         val devices = try {
             if (adapter?.isEnabled == true) adapter.bondedDevices.map { device ->
                 val snapshot = sessions[device.address]
-                Earbud(device, device.name ?: "Tai nghe Bluetooth", device.address in addresses, snapshot)
+                Earbud(device, device.name ?: "Tai nghe Bluetooth", device.address in addresses, snapshot,
+                    artwork?.getLong(device.address) ?: 0L)
             }.sortedWith(compareByDescending<Earbud> { it.snapshot != null }
                 .thenByDescending { it.verified }.thenBy { it.name })
             else emptyList()
@@ -258,15 +310,39 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshDevices() {
-        refresh()
-        val requests = ui.devices.mapNotNull { it.batteryRequest }
-        val requested = requests.count { send(it) }
-        val message = when {
-            requested > 0 -> "Đã yêu cầu đọc lại pin"
-            requests.isEmpty() -> "Đã làm mới danh sách thiết bị"
-            else -> return
+        if (refreshing) return
+        refreshing = true
+        lifecycleScope.launch {
+            try {
+                refresh()
+                refreshModuleScope()
+                requestRecentBattery()
+            } finally {
+                refreshing = false
+            }
         }
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private suspend fun refreshModuleScope() {
+        moduleScope = withContext(Dispatchers.IO) { ModuleStatus.scope() }
+    }
+
+    private fun requestRecentBattery() {
+        if (pending != null || !resumed) return
+        val now = SystemClock.elapsedRealtime()
+        lastBatteryRequests.keys.retainAll(ui.devices.map { it.device.address }.toSet())
+        for (earbud in ui.devices) {
+            val snapshot = earbud.snapshot ?: continue
+            val sampled = maxOf(snapshot.getLong("batteryAt"), lastBatteryRequests[earbud.device.address] ?: 0L)
+            if (sampled > 0 && now - sampled < 15_000) continue
+            val request = earbud.batteryRequest ?: continue
+            try {
+                request.send()
+                lastBatteryRequests[earbud.device.address] = now
+            } catch (_: PendingIntent.CanceledException) {
+                // The disconnect will invalidate this session.
+            }
+        }
     }
 
     private fun setOption(key: String, value: Boolean) {
@@ -317,7 +393,13 @@ class MainActivity : ComponentActivity() {
 
 private data class Dashboard(val allowed: Boolean = false, val devices: List<Earbud> = emptyList())
 
-private data class Earbud(val device: BluetoothDevice, val name: String, val verified: Boolean, val snapshot: Bundle?) {
+private data class Earbud(
+    val device: BluetoothDevice,
+    val name: String,
+    val verified: Boolean,
+    val snapshot: Bundle?,
+    val artworkVersion: Long,
+) {
     @Suppress("DEPRECATION")
     val batteryRequest get() = snapshot?.getParcelable<PendingIntent>("batteryRequest")
 }
@@ -331,11 +413,11 @@ private fun EarbudsDashboard(
     pending: PendingMode?,
     notice: String?,
     responding: Set<ScopeTarget>,
+    moduleScope: Set<String>?,
     requestPermission: () -> Unit,
     openBluetooth: () -> Unit,
     verify: (Earbud) -> Unit,
     changeMode: (Earbud, Int) -> Unit,
-    readBattery: (Earbud) -> Unit,
     openSettings: (Earbud) -> Unit,
 ) {
     LazyColumn(
@@ -343,7 +425,7 @@ private fun EarbudsDashboard(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { IntegrationStatus(responding) }
+        item { IntegrationStatus(responding, moduleScope) }
         if (notice != null) item { Card(insideMargin = PaddingValues(16.dp)) { Text(notice) } }
         if (!dashboard.allowed) {
             item {
@@ -368,7 +450,6 @@ private fun EarbudsDashboard(
                     earbud,
                     pending,
                     changeMode = { changeMode(earbud, it) },
-                    readBattery = { readBattery(earbud) },
                     openSettings = { openSettings(earbud) },
                 )
             }
@@ -392,7 +473,6 @@ private fun DeviceCard(
     earbud: Earbud,
     pending: PendingMode?,
     changeMode: (Int) -> Unit,
-    readBattery: () -> Unit,
     openSettings: () -> Unit,
 ) {
     val snapshot = earbud.snapshot
@@ -411,12 +491,7 @@ private fun DeviceCard(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
-            Image(
-                painter = painterResource(R.drawable.redmi_buds_8_lite),
-                contentDescription = "REDMI Buds 8 Lite với hộp sạc mở",
-                modifier = Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(16.dp)),
-                contentScale = ContentScale.Crop,
-            )
+            DeviceArtwork(earbud.device.address, earbud.artworkVersion)
             if (snapshot != null) {
                 EarbudControls(
                     battery = snapshot.getIntArray("battery"),
@@ -426,10 +501,37 @@ private fun DeviceCard(
                     commandEnabled = pending == null,
                     changeMode = changeMode,
                 )
-                TextButton("Đọc lại pin", readBattery, Modifier.fillMaxWidth())
             }
             TextButton("Cài đặt Xiaomi và EQ", openSettings, Modifier.fillMaxWidth())
         }
     }
 }
 
+
+@Composable
+private fun DeviceArtwork(address: String, revision: Long) {
+    val context = LocalContext.current.applicationContext
+    val artwork by produceState<ImageBitmap?>(null, address, revision) {
+        value = if (revision == 0L) null else withContext(Dispatchers.IO) {
+            DashboardBridge.artwork(context, address)?.let { bytes ->
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }
+        }
+    }
+    val native = artwork
+    if (native != null) {
+        Image(
+            bitmap = native,
+            contentDescription = "Ảnh tai nghe từ Cài đặt Xiaomi",
+            modifier = Modifier.fillMaxWidth().height(176.dp),
+            contentScale = ContentScale.Fit,
+        )
+    } else {
+        Image(
+            painter = painterResource(R.drawable.redmi_buds_8_lite),
+            contentDescription = "REDMI Buds 8 Lite với hộp sạc mở",
+            modifier = Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(16.dp)),
+            contentScale = ContentScale.Crop,
+        )
+    }
+}

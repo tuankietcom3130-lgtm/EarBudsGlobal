@@ -43,7 +43,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Bluetooth
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Info
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Power
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -64,7 +64,7 @@ internal fun EarbudsNavigation(
     page: Int,
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
-    onRefresh: () -> Unit,
+    onScopeMenu: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
     val items = remember {
@@ -82,11 +82,11 @@ internal fun EarbudsNavigation(
         trailingAction = if (page == 0) {
             {
                 GlassIconButton(
-                    onClick = onRefresh,
+                    onClick = onScopeMenu,
                     backdrop = backdrop,
                     size = GlassNavigationBarDefaults.Height,
                 ) {
-                    Symbol(MiuixIcons.Symbol.Refresh, "Làm mới danh sách và đọc lại pin",
+                    Symbol(MiuixIcons.Symbol.Power, "Nạp lại phạm vi mô-đun",
                         tint = MiuixTheme.colorScheme.onBackground)
                 }
             }
@@ -95,19 +95,14 @@ internal fun EarbudsNavigation(
 }
 
 @Composable
-internal fun IntegrationStatus(responding: Set<ScopeTarget>) {
-    val bluetooth = ScopeTarget.Bluetooth in responding
-    val settings = ScopeTarget.Settings in responding
+internal fun IntegrationStatus(responding: Set<ScopeTarget>, moduleScope: Set<String>?) {
+    val selected = moduleScope?.let { scope -> ScopeTarget.entries.count { it.packageName in scope } }
     val miLink = ScopeTarget.MiLink in responding
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         StatusCard(
             title = "Mô-đun LSPosed",
-            detail = when {
-                bluetooth -> "Bluetooth đã phản hồi"
-                settings -> "Cài đặt đã phản hồi"
-                else -> "Chưa thấy mô-đun phản hồi"
-            },
-            ready = bluetooth || settings,
+            detail = if (selected == null) "Chưa xác nhận" else "Đã bật · " + selected + "/3 phạm vi",
+            ready = selected != null,
             icon = MiuixIcons.Symbol.AuthenticityCheck,
             modifier = Modifier.weight(1f),
         )
@@ -149,6 +144,43 @@ private fun StatusCard(
             Symbol(icon, null, Modifier.size(23.dp), tint = accent)
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(detail, fontSize = 12.sp, color = accent)
+        }
+    }
+}
+
+@Composable
+internal fun ScopeMenu(
+    show: Boolean,
+    backdrop: Backdrop,
+    busy: Boolean,
+    dismiss: () -> Unit,
+    restart: (List<ScopeTarget>) -> Unit,
+) {
+    var selected by remember(show) { mutableStateOf(emptySet<ScopeTarget>()) }
+    GlassDialog(
+        backdrop = backdrop,
+        show = show,
+        title = "Nạp lại phạm vi",
+        summary = "Chọn tiến trình cần nạp lại. Bluetooth có thể gián đoạn trong chốc lát.",
+        onDismissRequest = dismiss,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ScopeTarget.entries.forEach { target ->
+                ToggleRow(target.label, target.packageName, target in selected) { enabled ->
+                    selected = if (enabled) selected + target else selected - target
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton("Hủy", dismiss, Modifier.weight(1f))
+                TextButton(
+                    "Nạp lại", modifier = Modifier.weight(1f), enabled = selected.isNotEmpty() && !busy,
+                    onClick = {
+                        val targets = ScopeTarget.entries.filter { it in selected }
+                        dismiss()
+                        restart(targets)
+                    },
+                )
+            }
         }
     }
 }
