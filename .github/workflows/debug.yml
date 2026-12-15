@@ -41,9 +41,9 @@ jobs:
           unzip -Z1 "$apk" | grep -x 'META-INF/xposed/scope.list'
           unzip -Z1 "$apk" | grep -x 'META-INF/xposed/module.prop'
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
-          cp "$apk" EarBudsGlobal-0.46-debug.apk
+          cp "$apk" EarBudsGlobal-0.47-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: EarBudsGlobal-0.46-debug
-          path: EarBudsGlobal-0.46-debug.apk
+          name: EarBudsGlobal-0.47-debug
+          path: EarBudsGlobal-0.47-debug.apk
           if-no-files-found: error

@@ -641,8 +641,8 @@ final class FastConnectPopup {
 
     static void recordStage(Context context, String stage) {
         try (FileOutputStream out = context.createDeviceProtectedStorageContext()
-                .openFileOutput("dali-buds-popup-0.46.txt", Context.MODE_APPEND)) {
-            String marker = "0.46 pid=" + android.os.Process.myPid() + " " + stage + "\n";
+                .openFileOutput("dali-buds-popup-0.47.txt", Context.MODE_APPEND)) {
+            String marker = "0.47 pid=" + android.os.Process.myPid() + " " + stage + "\n";
             out.write(marker.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Unable to record Fast Connect startup", error);
@@ -692,10 +692,13 @@ final class FastConnectPopup {
         trace(deviceSession, (headset ? "HFP" : "A2DP") + " state=" + state);
         if (state == BluetoothProfile.STATE_CONNECTED) {
             revisitSmartScene(deviceSession);
-            if (deviceSession.confirmAudioConnection() && deviceSession.presentation.allowsIsland()
-                    && postConnectionIsland(deviceSession, device, true)) {
-                deviceSession.connectionIslandAt = SystemClock.elapsedRealtime();
-                deviceSession.islandDispatched = true;
+            if (deviceSession.confirmAudioConnection()) {
+                if (!deviceSession.presentation.allowsIsland()) {
+                    trace(deviceSession, "Connection Island skipped: presentation=" + deviceSession.presentation);
+                } else if (postConnectionIsland(deviceSession, device, true)) {
+                    deviceSession.connectionIslandAt = SystemClock.elapsedRealtime();
+                    deviceSession.islandDispatched = true;
+                }
             }
             requestBatteryProbe(deviceSession, device);
             requestNativeScan(deviceSession, device);
@@ -714,7 +717,10 @@ final class FastConnectPopup {
 
     private boolean postConnectionIsland(DeviceSession session, BluetoothDevice device, boolean connected) {
         Application app = bluetoothApp;
-        if (app == null || !NativeBatteryPopup.isUnlocked(app)) return false;
+        if (app == null || !NativeBatteryPopup.isUnlocked(app)) {
+            trace(session, "Connection Island skipped: screen off, locked or Bluetooth host unavailable");
+            return false;
+        }
         boolean posted = ConnectionIsland.post(app, device, session.adapter, connected);
         trace(session, "Connection Island " + (connected ? "connected" : "disconnected") + " posted=" + posted);
         return posted;
