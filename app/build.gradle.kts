@@ -23,7 +23,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.dalibuds.reconnect"
-        minSdk = 31
+        minSdk = 33
         targetSdk = 34
         versionCode = 41
         versionName = "0.41-debug"
