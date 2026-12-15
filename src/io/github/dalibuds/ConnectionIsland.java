@@ -82,13 +82,14 @@ final class ConnectionIsland {
                 .put("textInfo", new JSONObject().put("title", status));
         JSONObject island = new JSONObject().put("islandProperty", 1)
                 .put("islandPriority", 2).put("islandTimeout", DISPLAY_SECONDS)
-                .put("dismissIsland", true)
+                // Xiaomi treats this as a request to hide the capsule, independent of its timeout.
+                .put("dismissIsland", false)
                 .put("smallIslandArea", new JSONObject().put("picInfo", picture))
                 .put("bigIslandArea", large);
         JSONObject parameters = new JSONObject().put("protocol", 3)
                 .put("business", BUSINESS).put("ticker", name)
                 .put("updatable", false).put("enableFloat", true)
-                .put("islandFirstFloat", true).put("isShowNotification", false)
+                .put("islandFirstFloat", false).put("isShowNotification", false)
                 .put("iconTextInfo", new JSONObject().put("title", name).put("content", status)
                         .put("animIconInfo", new JSONObject().put("type", 0).put("src", PICTURE)))
                 .put("param_island", island);

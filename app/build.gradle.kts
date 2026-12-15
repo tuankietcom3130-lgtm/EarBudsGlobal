@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.dalibuds.reconnect"
         minSdk = 33
         targetSdk = 34
-        versionCode = 47
-        versionName = "0.47-debug"
+        versionCode = 48
+        versionName = "0.48-debug"
     }
 
     buildFeatures { compose = true }
