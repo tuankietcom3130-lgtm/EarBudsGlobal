@@ -8,13 +8,10 @@ import android.app.PendingIntent;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.os.UserHandle;
 import android.util.Log;
-import java.io.File;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -68,9 +65,10 @@ final class FocusCard {
             EarbudConnection.BatteryLevels displayed = FastConnectPopup.withRetainedCase(context, device, levels);
             String description = "T " + percent(displayed.left) + " · P " + percent(displayed.right)
                     + " · Hộp " + percent(displayed.box);
-            Icon picture = picture(context);
+            Icon picture = BudsStateProvider.headsetArtwork(context);
             Notification.Builder builder = new Notification.Builder(context, tag)
                     .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                    .setLargeIcon(picture)
                     .setContentTitle(TITLE).setContentText(description).setShowWhen(false)
                     .setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true)
                     .setContentIntent(popup(context, device))
@@ -118,45 +116,17 @@ final class FocusCard {
                 .put("updatable", true).put("isShowNotification", true)
                 .put("ticker", TITLE).put("baseInfo", layout)
                 .put("aodTitle", text);
-        if (picture != null) {
-            Bundle pictures = new Bundle();
-            pictures.putParcelable(PICTURE, picture);
-            extras.putBundle("miui.focus.pics", pictures);
-            summary.put("animIconInfo", new JSONObject().put("type", 0).put("src", PICTURE));
-            parameters.put("aodPic", PICTURE);
-        }
+        Bundle pictures = new Bundle();
+        pictures.putParcelable(PICTURE, picture);
+        extras.putBundle("miui.focus.pics", pictures);
+        summary.put("animIconInfo", new JSONObject().put("type", 0).put("src", PICTURE));
+        parameters.put("aodPic", PICTURE);
         JSONArray buttons = new JSONArray()
                 .put(new JSONObject().put("type", 2).put("action", ancKey).put("actionTitle", anc.title))
                 .put(new JSONObject().put("type", 2).put("action", disconnectKey).put("actionTitle", unlink.title));
         parameters.put("iconTextInfo", summary).put("textButton", buttons);
         extras.putString("miui.focus.param", new JSONObject().put("param_v2", parameters).toString());
         return extras;
-    }
-
-    private static Icon picture(Context context) {
-        File root = new File(context.createDeviceProtectedStorageContext().getFilesDir(), "fc_resources");
-        return picture(root, false, 0);
-    }
-
-    private static Icon picture(File file, boolean modelDirectory, int depth) {
-        if (depth > 5) return null;
-        String name = file.getName().toLowerCase(java.util.Locale.ROOT);
-        boolean matching = modelDirectory || name.contains("01013a01");
-        if (file.isDirectory()) {
-            File[] children = file.listFiles();
-            if (children == null) return null;
-            for (File child : children) {
-                Icon icon = picture(child, matching, depth + 1);
-                if (icon != null) return icon;
-            }
-        } else if (matching && (name.contains("box") || name.contains("case"))
-                && (name.endsWith(".png") || name.endsWith(".webp"))) {
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = 2;
-            Bitmap bitmap = BitmapFactory.decodeFile(file.getPath(), options);
-            if (bitmap != null) return Icon.createWithBitmap(bitmap);
-        }
-        return null;
     }
 
     private static String percent(int value) {

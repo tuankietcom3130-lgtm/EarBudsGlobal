@@ -219,6 +219,12 @@ public final class BudsStateProvider extends ContentProvider {
                 .getSharedPreferences("verified_earbuds", Context.MODE_PRIVATE);
     }
 
+    static Icon headsetArtwork(Context context) {
+        Bundle result = call(context, "connectionArtwork", null);
+        Icon icon = result == null ? null : result.getParcelable("icon", Icon.class);
+        return icon != null ? icon : Icon.createWithResource(context, android.R.drawable.stat_sys_data_bluetooth);
+    }
+
     static Bundle call(Context context, String method, Bundle state) {
         try {
             return context.getContentResolver().call(URI, method, null, state);

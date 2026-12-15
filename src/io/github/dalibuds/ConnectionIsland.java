@@ -34,9 +34,7 @@ final class ConnectionIsland {
             if (name == null || name.trim().isEmpty()) name = adapter.displayName();
             String status = connected ? "Đã kết nối" : "Đã ngắt kết nối";
 
-            Bundle artwork = BudsStateProvider.call(context, "connectionArtwork", null);
-            Icon icon = artwork == null ? null : artwork.getParcelable("icon", Icon.class);
-            if (icon == null) icon = Icon.createWithResource(context, android.R.drawable.stat_sys_data_bluetooth);
+            Icon icon = BudsStateProvider.headsetArtwork(context);
 
             NotificationChannel channel = new NotificationChannel(CHANNEL, "Trạng thái kết nối tai nghe",
                     NotificationManager.IMPORTANCE_HIGH);
