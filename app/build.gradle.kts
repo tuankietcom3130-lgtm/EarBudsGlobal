@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.dalibuds.reconnect"
         minSdk = 33
         targetSdk = 34
-        versionCode = 50
-        versionName = "0.50-debug"
+        versionCode = 51
+        versionName = "0.51-debug"
     }
 
     buildFeatures { compose = true }
@@ -56,6 +56,7 @@ val compileHook by tasks.registering(Exec::class) {
 
 dependencies {
     implementation(project(":hyperears-runtime"))
+    implementation(project(":integration"))
     implementation(files(hookJar).builtBy(compileHook))
     implementation("io.github.libxposed:service:102.0.0")
     implementation("androidx.activity:activity-compose:1.12.4")

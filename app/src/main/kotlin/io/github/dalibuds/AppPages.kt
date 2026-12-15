@@ -23,6 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.items
+import dev.hyperears.integration.EarbudAdapterRegistry
+import dev.hyperears.settings.ModuleSettings
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -204,8 +208,12 @@ internal fun AppSettings(
     notice: String?,
     backdrop: Backdrop,
     restart: (List<ScopeTarget>) -> Unit,
-    openMultiBrand: () -> Unit,
+    multiBrandSettings: ModuleSettings,
+    updateMultiBrand: ((ModuleSettings) -> ModuleSettings) -> Boolean,
 ) {
+    var showAdapters by remember { mutableStateOf(false) }
+    var chosenBrand by remember { mutableStateOf<String?>(null) }
+    val adapterGroups = remember { EarbudAdapterRegistry.groups }
     var confirmation by remember { mutableStateOf<List<ScopeTarget>?>(null) }
     var choosePresentation by remember { mutableStateOf(false) }
     LazyColumn(
@@ -215,16 +223,23 @@ internal fun AppSettings(
     ) {
         item {
             Section("Hiển thị hệ thống") {
-                if (android.os.Build.VERSION.SDK_INT >= 35) {
-                    ActionRow("Thiết bị đa hãng", "Mở danh sách, điều khiển và cài đặt adapter HyperEars.") {
-                        openMultiBrand()
-                    }
-                }
                 ActionRow("Hiển thị khi kết nối", options.presentation.label()) {
                     choosePresentation = true
                 }
                 ToggleRow("Thông báo pin Focus", "Hiện pin và nút điều khiển trong bảng thông báo.", options.focus) {
                     setOption("focus", it)
+                }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 35) item {
+            Section("Tai nghe đa hãng") {
+                ToggleRow("Tích hợp đa hãng", "Đọc pin và điều khiển các mẫu tương thích.",
+                    !multiBrandSettings.modulePaused) { enabled ->
+                    updateMultiBrand { it.copy(modulePaused = !enabled) }
+                }
+                ActionRow("Hãng và mẫu hỗ trợ", "Xem và bật hoặc tắt từng adapter.") {
+                    chosenBrand = null
+                    showAdapters = true
                 }
             }
         }
@@ -270,6 +285,35 @@ internal fun AppSettings(
     }
     GlassDialog(
         backdrop = backdrop,
+        show = showAdapters,
+        title = adapterGroups.firstOrNull { it.id == chosenBrand }?.displayName ?: "Hãng và mẫu hỗ trợ",
+        onDismissRequest = { showAdapters = false },
+    ) {
+        val group = adapterGroups.firstOrNull { it.id == chosenBrand }
+        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            if (group == null) {
+                items(adapterGroups, key = { it.id }) { brand ->
+                    ActionRow(brand.displayName, "${brand.adapters.size} adapter") { chosenBrand = brand.id }
+                }
+            } else {
+                item { TextButton("Tất cả hãng", { chosenBrand = null }) }
+                items(group.adapters, key = { it.id }) { adapter ->
+                    if (adapter.id == "01013A01") {
+                        Text(adapter.displayName, Modifier.padding(vertical = 12.dp))
+                    } else {
+                        ToggleRow(adapter.displayName, adapter.id, adapter.id !in multiBrandSettings.disabledAdapterIds) { enabled ->
+                            updateMultiBrand {
+                                it.copy(disabledAdapterIds = if (enabled) it.disabledAdapterIds - adapter.id
+                                    else it.disabledAdapterIds + adapter.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    GlassDialog(
+        backdrop = backdrop,
         show = choosePresentation,
         title = "Hiển thị khi kết nối",
         onDismissRequest = { choosePresentation = false },
@@ -279,7 +323,7 @@ internal fun AppSettings(
                 ConnectionPresentation.SMART -> "Popup ở màn hình chính, HyperIsland trong ứng dụng."
                 ConnectionPresentation.POPUP -> "Hiện bảng pin khi tai nghe kết nối lại."
                 ConnectionPresentation.ISLAND -> "Dùng thông báo kết nối gốc của Xiaomi."
-                ConnectionPresentation.BOTH -> "Cho phép cả hai kiểu hiển thị."
+                ConnectionPresentation.BOTH -> "Dùng cả hai kiểu trên Buds 8 Lite. Các mẫu khác dùng Thông minh."
                 ConnectionPresentation.OFF -> "Tắt hai kiểu hiển thị kết nối của tai nghe này."
             }
             ActionRow(

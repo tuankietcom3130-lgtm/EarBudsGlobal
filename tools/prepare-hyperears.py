@@ -47,6 +47,9 @@ class RedmiBuds8LiteAdapter : EarbudAdapter() {
 }
 ''')
 elif component == "runtime":
+    (output / "dev/hyperears/MainActivity.kt").unlink()
+    replace("bridge/HeadsetSettingsNavigator.kt", '"dev.hyperears.MainActivity"',
+            '"io.github.dalibuds.MainActivity"')
     replace("bridge/ModuleContract.kt", 'const val MODULE_PACKAGE = "dev.hyperears"',
             'const val MODULE_PACKAGE = "io.github.dalibuds.reconnect"')
     replace("hook/HookEntry.kt", "import dev.hyperears.integration.ControlAppCatalog\n", "")

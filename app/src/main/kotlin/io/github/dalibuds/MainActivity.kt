@@ -44,6 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import dev.hyperears.HyperEarsApplication
+import dev.hyperears.bridge.EarBudsDashboardBridge
+import dev.hyperears.integration.NoiseMode
+import dev.hyperears.settings.HeadsetConnectionPresentation
+import dev.hyperears.settings.ModuleSettings
+import dev.hyperears.ui.dashboard.DeviceSessionSnapshot
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -90,6 +96,16 @@ class MainActivity : ComponentActivity() {
     private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) notice = "Cần quyền Thiết bị ở gần để xem tai nghe đã ghép nối."
         refresh()
+    }
+
+    private var multiBrandDevices by mutableStateOf(emptyList<DeviceSessionSnapshot>())
+    private var multiBrandSettings by mutableStateOf(ModuleSettings())
+    private val multiBrand by lazy {
+        EarBudsDashboardBridge(
+            application as HyperEarsApplication,
+            onDevices = { multiBrandDevices = it },
+            onSettings = { multiBrandSettings = it },
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -144,11 +160,15 @@ class MainActivity : ComponentActivity() {
                                     verify = ::verify,
                                     changeMode = ::changeMode,
                                     openSettings = ::openSettings,
+                                    multiBrandDevices = multiBrandDevices,
+                                    refreshMultiBrand = multiBrand::refresh,
+                                    changeMultiBrandMode = multiBrand::setNoiseMode,
+                                    openMultiBrandSettings = { if (!multiBrand.openSettings(it)) openBluetooth() },
                                 )
                             }
                             1 -> AppSettings(
                                 options, ::setOption, ::setConnectionPresentation, checkedRoot, scopeBusy, responding,
-                                scopeNotice, backdrop, ::handleScopes, ::openMultiBrand,
+                                scopeNotice, backdrop, ::handleScopes, multiBrandSettings, ::updateMultiBrandSettings,
                             )
                             2 -> AboutEarbuds(
                                 version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
@@ -171,12 +191,20 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         contentResolver.registerContentObserver(DashboardBridge.stateUri(), true, observer)
+        multiBrand.start()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
         refresh()
+        if (android.os.Build.VERSION.SDK_INT >= 35) handler.post {
+            if (resumed) updateMultiBrandSettings {
+                it.copy(headsetConnectionPresentation = options.presentation.forMultiBrand(),
+                    headsetDetailNotification = options.focus,
+                    batteryPresentation = it.batteryPresentation.copy(retainCase = options.retainCase))
+            }
+        }
         lifecycleScope.launch { refreshModuleScope() }
     }
 
@@ -187,6 +215,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         contentResolver.unregisterContentObserver(observer)
+        multiBrand.stop()
         handler.removeCallbacks(expireCommand)
         pending = null
         super.onStop()
@@ -309,6 +338,7 @@ class MainActivity : ComponentActivity() {
                 refresh()
                 refreshModuleScope()
                 requestRecentBattery()
+                multiBrand.refresh()
             } finally {
                 refreshing = false
             }
@@ -338,15 +368,42 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setOption(key: String, value: Boolean) {
-        if (!DashboardBridge.setOption(this, key, value)) scopeNotice = "Chưa lưu được cài đặt."
+        if (!DashboardBridge.setOption(this, key, value)) {
+            scopeNotice = "Chưa lưu được cài đặt."
+        } else if (android.os.Build.VERSION.SDK_INT >= 35 && !multiBrand.updateSettings {
+            when (key) {
+                "focus" -> it.copy(headsetDetailNotification = value)
+                "retainCase" -> it.copy(batteryPresentation = it.batteryPresentation.copy(retainCase = value))
+                else -> it
+            }
+        }) {
+            scopeNotice = "Chưa đồng bộ được cài đặt cho tai nghe đa hãng."
+        }
         refresh()
     }
 
     private fun setConnectionPresentation(mode: ConnectionPresentation) {
         if (!DashboardBridge.setConnectionPresentation(this, mode.name)) {
             scopeNotice = "Chưa lưu được kiểu hiển thị kết nối."
+        } else if (android.os.Build.VERSION.SDK_INT >= 35 && !multiBrand.updateSettings {
+            it.copy(headsetConnectionPresentation = mode.forMultiBrand())
+        }) {
+            scopeNotice = "Chưa đồng bộ được kiểu hiển thị cho tai nghe đa hãng."
         }
         refresh()
+    }
+
+    private fun updateMultiBrandSettings(transform: (ModuleSettings) -> ModuleSettings): Boolean {
+        val saved = multiBrand.updateSettings(transform)
+        if (!saved) scopeNotice = "Chưa lưu được cài đặt cho tai nghe đa hãng."
+        return saved
+    }
+
+    private fun ConnectionPresentation.forMultiBrand() = when (this) {
+        ConnectionPresentation.SMART, ConnectionPresentation.BOTH -> HeadsetConnectionPresentation.SMART
+        ConnectionPresentation.POPUP -> HeadsetConnectionPresentation.BATTERY_POPUP
+        ConnectionPresentation.ISLAND -> HeadsetConnectionPresentation.SYSTEM_HINT
+        ConnectionPresentation.OFF -> HeadsetConnectionPresentation.OFF
     }
 
     private fun handleScopes(targets: List<ScopeTarget>) {
@@ -375,10 +432,6 @@ class MainActivity : ComponentActivity() {
                 scopeBusy = false
             }
         }
-    }
-
-    private fun openMultiBrand() {
-        startActivity(Intent().setClassName(packageName, "dev.hyperears.MainActivity"))
     }
 
     private fun openLink(url: String) {
@@ -419,7 +472,14 @@ private fun EarbudsDashboard(
     verify: (Earbud) -> Unit,
     changeMode: (Earbud, Int) -> Unit,
     openSettings: (Earbud) -> Unit,
+    multiBrandDevices: List<DeviceSessionSnapshot>,
+    refreshMultiBrand: (DeviceSessionSnapshot) -> Unit,
+    changeMultiBrandMode: (DeviceSessionSnapshot, NoiseMode) -> Unit,
+    openMultiBrandSettings: (DeviceSessionSnapshot) -> Unit,
 ) {
+    val legacyAddresses = dashboard.devices.filter { it.verified }.map { it.device.address.uppercase() }.toSet()
+    val activeDevices = multiBrandDevices.filter { it.state.address?.uppercase() !in legacyAddresses }
+    val activeAddresses = activeDevices.mapNotNull { it.state.address?.uppercase() }.toSet()
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
@@ -427,6 +487,17 @@ private fun EarbudsDashboard(
     ) {
         item { IntegrationStatus(responding, moduleScope) }
         if (notice != null) item { Card(insideMargin = PaddingValues(16.dp)) { Text(notice) } }
+        if (activeDevices.isNotEmpty()) {
+            item { SmallTitle("Tai nghe đang kết nối", insideMargin = PaddingValues(horizontal = 10.dp)) }
+            items(activeDevices, key = { "multi:" + it.state.address }) { session ->
+                MultiBrandCard(
+                    session,
+                    refresh = { refreshMultiBrand(session) },
+                    changeMode = { changeMultiBrandMode(session, it) },
+                    openSettings = { openMultiBrandSettings(session) },
+                )
+            }
+        }
         if (!dashboard.allowed) {
             item {
                 Card(insideMargin = PaddingValues(16.dp)) {
@@ -434,7 +505,7 @@ private fun EarbudsDashboard(
                     TextButton("Cấp quyền Bluetooth", requestPermission)
                 }
             }
-        } else if (dashboard.devices.isEmpty()) {
+        } else if (dashboard.devices.isEmpty() && activeDevices.isEmpty()) {
             item {
                 Card(insideMargin = PaddingValues(16.dp)) {
                     Text("Bật Bluetooth và ghép nối tai nghe trước.")
@@ -443,7 +514,9 @@ private fun EarbudsDashboard(
             }
         } else {
             val verified = dashboard.devices.filter { it.verified }
-            val available = dashboard.devices.filterNot { it.verified }
+            val available = dashboard.devices.filterNot {
+                it.verified || it.device.address.uppercase() in activeAddresses
+            }
             if (verified.isNotEmpty()) item { SmallTitle("Tai nghe của bạn", insideMargin = PaddingValues(horizontal = 10.dp)) }
             items(verified, key = { it.device.address }) { earbud ->
                 DeviceCard(

@@ -154,8 +154,8 @@ Mã HyperEars được ghim tại `c5737a6313f6729c001898aa8a4f1a5b675e01aa` tro
 `protocol`, `integration` và runtime dùng GPL-3.0-only của HyperEars.
 Các thay đổi riêng của EarBudsGlobal nằm trong `tools/prepare-hyperears.py`.
 
-Trong EarBudsGlobal, mở **Cài đặt → Thiết bị đa hãng** để dùng bảng điều khiển và adapter
-của HyperEars trên Android 15 trở lên. Bật các scope Bluetooth Android, Bluetooth Xiaomi
+Trên Android 15 trở lên, tai nghe đa hãng đang kết nối xuất hiện ngay trong **Trang chủ**
+của EarBudsGlobal. Danh sách và công tắc adapter nằm trong **Cài đặt → Hãng và mẫu hỗ trợ**. Bật các scope Bluetooth Android, Bluetooth Xiaomi
 và MiLink trong LSPosed, rồi dùng mục **Nạp lại** để khởi động lại các tiến trình tương ứng.
 REDMI Buds 8 Lite đã xác minh trong EarBudsGlobal có mục riêng trong registry và vẫn dùng
 driver BudsLink của EarBudsGlobal. Các tai nghe khác dùng runtime HyperEars theo khả năng

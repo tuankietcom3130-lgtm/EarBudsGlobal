@@ -7,9 +7,6 @@
         <package android:name="com.xiaomi.bluetooth" />
     </queries>
     <application android:name="dev.hyperears.HyperEarsApplication">
-        <activity android:name="dev.hyperears.MainActivity" android:exported="false"
-            android:label="Thiết bị đa hãng" android:launchMode="singleTop"
-            android:theme="@style/Theme.HyperEars" />
         <activity android:name="dev.hyperears.presentation.BatteryReminderSettingsActivity"
             android:exported="false" android:theme="@android:style/Theme.NoDisplay" />
         <receiver android:name="dev.hyperears.presentation.BatteryReminderReceiver"

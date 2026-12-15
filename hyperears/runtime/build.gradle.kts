@@ -11,8 +11,8 @@ android {
 
     defaultConfig {
         minSdk = 33
-        buildConfigField("String", "VERSION_NAME", "\"0.50-debug\"")
-        buildConfigField("int", "VERSION_CODE", "50")
+        buildConfigField("String", "VERSION_NAME", "\"0.51-debug\"")
+        buildConfigField("int", "VERSION_CODE", "51")
     }
 
     buildFeatures {
