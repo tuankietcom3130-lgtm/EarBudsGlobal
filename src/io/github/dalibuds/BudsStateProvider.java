@@ -15,11 +15,6 @@ import android.os.Binder;
 import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
-import android.util.AtomicFile;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,7 +26,7 @@ public final class BudsStateProvider extends ContentProvider {
     private static final String ADDRESSES = "addresses";
     static final String MILINK = "com.milink.service";
     static final String SETTINGS = "com.android.settings";
-    static final String[] OPTIONS = {"popup", "focus", "retainCase"};
+    static final String[] OPTIONS = {"focus", "retainCase"};
     private final Bundle responding = new Bundle();
     private final Map<String, Bundle> snapshots = new LinkedHashMap<>();
 
@@ -71,27 +66,26 @@ public final class BudsStateProvider extends ContentProvider {
         if ("options".equals(method) && (own || scoped)) {
             Bundle options = new Bundle();
             for (String key : OPTIONS) options.putBoolean(key, enabled(key));
+            options.putString("connectionPresentation", ConnectionPresentation.read(
+                    preferences().getString("connectionPresentation", null), enabled("popup")).name());
             return options;
+        }
+        if ("setConnectionPresentation".equals(method) && own && extras != null) {
+            String mode = extras.getString("mode");
+            if (!ConnectionPresentation.isValid(mode)) return null;
+            preferences().edit().putString("connectionPresentation", mode).apply();
+            notifyOptionsChanged();
+            return Bundle.EMPTY;
         }
         if ("setOption".equals(method) && own && extras != null) {
             String requested = extras.getString("key");
             for (String key : OPTIONS) {
                 if (!key.equals(requested)) continue;
                 preferences().edit().putBoolean(key, extras.getBoolean("enabled")).apply();
-                getContext().getContentResolver().notifyChange(OPTIONS_URI, null);
-                getContext().getContentResolver().notifyChange(URI, null);
+                notifyOptionsChanged();
                 return Bundle.EMPTY;
             }
             return null;
-        }
-        if (("saveArtwork".equals(method) && SETTINGS.equals(caller))
-                || ("readArtwork".equals(method) && own)) {
-            String address = address(extras);
-            if (!BluetoothAdapter.checkBluetoothAddress(address)
-                    || !preferences().getStringSet(ADDRESSES, java.util.Collections.emptySet()).contains(address)) {
-                return null;
-            }
-            return artwork(method, address, extras);
         }
         if ("registrations".equals(method) && (own || MILINK.equals(caller)
                 || FastConnectPopup.PACKAGE.equals(caller) || "com.android.settings".equals(caller))) {
@@ -99,11 +93,6 @@ public final class BudsStateProvider extends ContentProvider {
             ArrayList<String> addresses = new ArrayList<>(preferences().getStringSet(
                     ADDRESSES, java.util.Collections.emptySet()));
             result.putStringArrayList(ADDRESSES, addresses);
-            if (own) {
-                Bundle artwork = new Bundle();
-                for (String address : addresses) artwork.putLong(address, artworkFile(address).lastModified());
-                result.putBundle("artworkVersions", artwork);
-            }
             return result;
         }
         if ("register".equals(method) && own) {
@@ -184,37 +173,9 @@ public final class BudsStateProvider extends ContentProvider {
         throw new SecurityException("Unsupported Buds state caller");
     }
 
-    private File artworkFile(String address) {
-        return new File(getContext().getFilesDir(), "headset_" + address.replace(':', '_') + ".png");
-    }
-
-    private synchronized Bundle artwork(String method, String address, Bundle extras) {
-        File file = artworkFile(address);
-        AtomicFile cache = new AtomicFile(file);
-        try {
-            if ("readArtwork".equals(method)) {
-                if (file.length() == 0 || file.length() > SettingsArtwork.MAX_BYTES) return null;
-                Bundle result = new Bundle();
-                result.putByteArray("artwork", cache.readFully());
-                return result;
-            }
-            byte[] bytes = extras.getByteArray("artwork");
-            if (bytes == null || bytes.length == 0 || bytes.length > SettingsArtwork.MAX_BYTES) return null;
-            if (file.length() == bytes.length && Arrays.equals(cache.readFully(), bytes)) return Bundle.EMPTY;
-            FileOutputStream out = cache.startWrite();
-            try {
-                out.write(bytes);
-                cache.finishWrite(out);
-            } catch (IOException error) {
-                cache.failWrite(out);
-                throw error;
-            }
-            getContext().getContentResolver().notifyChange(URI, null);
-            return Bundle.EMPTY;
-        } catch (IOException error) {
-            Log.w("DaliBudsSurfaces", "Settings artwork cache unavailable", error);
-            return null;
-        }
+    private void notifyOptionsChanged() {
+        getContext().getContentResolver().notifyChange(OPTIONS_URI, null);
+        getContext().getContentResolver().notifyChange(URI, null);
     }
 
     private boolean enabled(String option) {

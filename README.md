@@ -6,11 +6,19 @@ Ghép nối và kết nối tai nghe trong Bluetooth, mở EarBuds Global, cấp
 
 Debug APK được build từ GitHub Actions. Build cục bộ với JDK 17, Gradle 9.6.0, Android SDK 37.2 và `gradle :app:assembleDebug`. Chữ ký debug GitHub khác bản 0.37 thử nghiệm.
 
+## 0.43 debug
+
+Ảnh hộp mở của REDMI Buds 8 Lite được trích từ vùng ảnh thiết bị trong
+Cài đặt Xiaomi do người dùng cung cấp. APK chỉ chứa vùng ảnh hộp và tai nghe.
+Cài đặt hiển thị khi kết nối chọn Popup, HyperIsland, cả hai, Tắt hoặc Thông minh.
+Chế độ Thông minh dùng popup khi nhận diện được launcher đang mở. Khi không
+đọc được ứng dụng trên cùng, mô-đun chọn đường HyperIsland của Xiaomi.
+
 ## 0.40 debug
 
 Trang chủ dùng thẻ trạng thái và thẻ thiết bị có ảnh REDMI Buds 8 Lite.
 Thanh tab, tiêu đề và hộp thoại xác nhận dùng Miuix Glass 0.9.5-rc06,
-cùng bộ Miuix Symbols. Bản Glass yêu cầu Android 13 trở lên. Hình sản phẩm lấy từ [Xiaomi Global](https://www.mi.com/global/product/redmi-buds-8-lite/).
+cùng bộ Miuix Symbols. Hình sản phẩm lấy từ [Xiaomi Global](https://www.mi.com/global/product/redmi-buds-8-lite/).
 
 ## 0.39 debug
 

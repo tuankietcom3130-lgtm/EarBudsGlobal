@@ -24,7 +24,20 @@ public final class ProtocolCheck {
         verifyMiLinkCharging();
         verifyMiLinkAncMapping();
         verifyDeviceSessions();
-        System.out.println("Protocol vectors, battery decoding, MiLink ANC and charging, and device session isolation passed.");
+        verifyConnectionPresentation();
+        System.out.println("Protocol vectors, battery decoding, MiLink ANC and charging, device session isolation, and connection presentation passed.");
+    }
+
+    private static void verifyConnectionPresentation() {
+        if (ConnectionPresentation.read(null, true) != ConnectionPresentation.BOTH
+                || ConnectionPresentation.read(null, false) != ConnectionPresentation.ISLAND
+                || ConnectionPresentation.read("unknown", true) != ConnectionPresentation.BOTH
+                || ConnectionPresentation.read("OFF", true).allowsPopup()
+                || ConnectionPresentation.OFF.allowsIsland()
+                || ConnectionPresentation.SMART.resolve(true) != ConnectionPresentation.POPUP
+                || ConnectionPresentation.SMART.resolve(false) != ConnectionPresentation.ISLAND) {
+            throw new AssertionError("Connection presentation or legacy preference migration changed");
+        }
     }
 
     private static void verifyDeviceSessions() {

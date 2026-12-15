@@ -2,7 +2,6 @@
 package io.github.dalibuds
 
 import android.Manifest
-import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.app.PendingIntent
 import android.bluetooth.BluetoothDevice
@@ -21,7 +20,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,18 +33,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -155,7 +147,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             1 -> AppSettings(
-                                options, ::setOption, checkedRoot, scopeBusy, responding,
+                                options, ::setOption, ::setConnectionPresentation, checkedRoot, scopeBusy, responding,
                                 scopeNotice, backdrop, ::handleScopes,
                             )
                             2 -> AboutEarbuds(
@@ -207,7 +199,9 @@ class MainActivity : ComponentActivity() {
         responding = ScopeTarget.entries.filter { replies?.getBoolean(it.packageName) == true }.toSet()
         val config = DashboardBridge.options(this)
         options = IntegrationOptions(
-            popup = config?.getBoolean("popup", true) ?: true,
+            presentation = config?.getString("connectionPresentation")
+                ?.let { name -> ConnectionPresentation.entries.firstOrNull { it.name == name } }
+                ?: ConnectionPresentation.BOTH,
             focus = config?.getBoolean("focus", true) ?: true,
             retainCase = config?.getBoolean("retainCase", true) ?: true,
         )
@@ -219,14 +213,12 @@ class MainActivity : ComponentActivity() {
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
         val registration = DashboardBridge.registrations(this)
         val addresses = registration?.getStringArrayList("addresses").orEmpty().toSet()
-        val artwork = registration?.getBundle("artworkVersions")
         val sessions = state?.getParcelableArrayList<Bundle>("devices").orEmpty()
             .associateBy { it.getString("address") }
         val devices = try {
             if (adapter?.isEnabled == true) adapter.bondedDevices.map { device ->
                 val snapshot = sessions[device.address]
-                Earbud(device, device.name ?: "Tai nghe Bluetooth", device.address in addresses, snapshot,
-                    artwork?.getLong(device.address) ?: 0L)
+                Earbud(device, device.name ?: "Tai nghe Bluetooth", device.address in addresses, snapshot)
             }.sortedWith(compareByDescending<Earbud> { it.snapshot != null }
                 .thenByDescending { it.verified }.thenBy { it.name })
             else emptyList()
@@ -350,6 +342,13 @@ class MainActivity : ComponentActivity() {
         refresh()
     }
 
+    private fun setConnectionPresentation(mode: ConnectionPresentation) {
+        if (!DashboardBridge.setConnectionPresentation(this, mode.name)) {
+            scopeNotice = "Chưa lưu được kiểu hiển thị kết nối."
+        }
+        refresh()
+    }
+
     private fun handleScopes(targets: List<ScopeTarget>) {
         if (scopeBusy) return
         scopeBusy = true
@@ -368,10 +367,8 @@ class MainActivity : ComponentActivity() {
                         !ScopeRestart.restart(target)
                     }
                 }
-                scopeNotice = if (failed.isEmpty()) {
-                    "Đã gửi lệnh. Mở lại Trung tâm thiết bị hoặc Cài đặt để hệ thống nạp các tiến trình tương ứng."
-                } else {
-                    "Lệnh chưa thành công với " + failed.joinToString { it.label } + "."
+                if (failed.isNotEmpty()) {
+                    scopeNotice = "Chưa nạp lại được " + failed.joinToString { it.label } + "."
                 }
                 refresh()
             } finally {
@@ -398,7 +395,6 @@ private data class Earbud(
     val name: String,
     val verified: Boolean,
     val snapshot: Bundle?,
-    val artworkVersion: Long,
 ) {
     @Suppress("DEPRECATION")
     val batteryRequest get() = snapshot?.getParcelable<PendingIntent>("batteryRequest")
@@ -491,7 +487,12 @@ private fun DeviceCard(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
-            DeviceArtwork(earbud.device.address, earbud.artworkVersion)
+            Image(
+                painter = painterResource(R.drawable.redmi_buds_8_lite),
+                contentDescription = "Hộp sạc REDMI Buds 8 Lite mở nắp",
+                modifier = Modifier.fillMaxWidth().height(176.dp),
+                contentScale = ContentScale.Fit,
+            )
             if (snapshot != null) {
                 EarbudControls(
                     battery = snapshot.getIntArray("battery"),
@@ -508,30 +509,3 @@ private fun DeviceCard(
 }
 
 
-@Composable
-private fun DeviceArtwork(address: String, revision: Long) {
-    val context = LocalContext.current.applicationContext
-    val artwork by produceState<ImageBitmap?>(null, address, revision) {
-        value = if (revision == 0L) null else withContext(Dispatchers.IO) {
-            DashboardBridge.artwork(context, address)?.let { bytes ->
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }
-        }
-    }
-    val native = artwork
-    if (native != null) {
-        Image(
-            bitmap = native,
-            contentDescription = "Ảnh tai nghe từ Cài đặt Xiaomi",
-            modifier = Modifier.fillMaxWidth().height(176.dp),
-            contentScale = ContentScale.Fit,
-        )
-    } else {
-        Image(
-            painter = painterResource(R.drawable.redmi_buds_8_lite),
-            contentDescription = "REDMI Buds 8 Lite với hộp sạc mở",
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(16.dp)),
-            contentScale = ContentScale.Crop,
-        )
-    }
-}

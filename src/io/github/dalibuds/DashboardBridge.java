@@ -66,9 +66,10 @@ public final class DashboardBridge {
         }
     }
 
-    public static byte[] artwork(Context context, String address) {
-        Bundle result = BudsStateProvider.call(context, "readArtwork", BudsStateProvider.target(address));
-        return result == null ? null : result.getByteArray("artwork");
+    public static boolean setConnectionPresentation(Context context, String mode) {
+        Bundle args = new Bundle();
+        args.putString("mode", mode);
+        return BudsStateProvider.call(context, "setConnectionPresentation", args) != null;
     }
 
     public static Intent settings(BluetoothDevice device) {

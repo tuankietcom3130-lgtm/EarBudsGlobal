@@ -19,6 +19,7 @@ final class DeviceSession {
     int mediaState = BluetoothProfile.STATE_DISCONNECTED;
     long reconnectAt = -1;
     private long lastReconnectAt = -1;
+    ConnectionPresentation presentation = ConnectionPresentation.BOTH;
     boolean popupStarted;
     boolean nativeScanRequested;
     boolean serviceStartRequested;

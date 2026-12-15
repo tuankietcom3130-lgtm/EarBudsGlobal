@@ -54,10 +54,18 @@ private val navigationLabels = listOf("Trang chủ", "Cài đặt", "Giới thi�
 private const val REPOSITORY = "https://github.com/tuankietcom3130-lgtm/EarBudsGlobal"
 
 internal data class IntegrationOptions(
-    val popup: Boolean = true,
+    val presentation: ConnectionPresentation = ConnectionPresentation.BOTH,
     val focus: Boolean = true,
     val retainCase: Boolean = true,
 )
+
+private fun ConnectionPresentation.label(): String = when (this) {
+    ConnectionPresentation.SMART -> "Thông minh"
+    ConnectionPresentation.POPUP -> "Chỉ popup"
+    ConnectionPresentation.ISLAND -> "Chỉ HyperIsland"
+    ConnectionPresentation.BOTH -> "Popup và HyperIsland"
+    ConnectionPresentation.OFF -> "Tắt"
+}
 
 @Composable
 internal fun EarbudsNavigation(
@@ -189,6 +197,7 @@ internal fun ScopeMenu(
 internal fun AppSettings(
     options: IntegrationOptions,
     setOption: (String, Boolean) -> Unit,
+    setPresentation: (ConnectionPresentation) -> Unit,
     root: Boolean?,
     busy: Boolean,
     responding: Set<ScopeTarget>,
@@ -197,6 +206,7 @@ internal fun AppSettings(
     restart: (List<ScopeTarget>) -> Unit,
 ) {
     var confirmation by remember { mutableStateOf<List<ScopeTarget>?>(null) }
+    var choosePresentation by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
@@ -204,8 +214,8 @@ internal fun AppSettings(
     ) {
         item {
             Section("Hiển thị hệ thống") {
-                ToggleRow("Popup khi mở hộp", "Hiện popup pin lớn khi tai nghe kết nối lại.", options.popup) {
-                    setOption("popup", it)
+                ActionRow("Hiển thị khi kết nối", options.presentation.label()) {
+                    choosePresentation = true
                 }
                 ToggleRow("Thông báo pin Focus", "Hiện pin và nút điều khiển trong bảng thông báo.", options.focus) {
                     setOption("focus", it)
@@ -248,6 +258,29 @@ internal fun AppSettings(
                 }
                 if (busy) InfoRow("Đang xử lý", "Chờ trình quản lý root phản hồi.")
                 if (notice != null) Text(notice, Modifier.padding(horizontal = 15.dp, vertical = 10.dp))
+            }
+        }
+    }
+    GlassDialog(
+        backdrop = backdrop,
+        show = choosePresentation,
+        title = "Hiển thị khi kết nối",
+        onDismissRequest = { choosePresentation = false },
+    ) {
+        ConnectionPresentation.entries.forEach { mode ->
+            val detail = when (mode) {
+                ConnectionPresentation.SMART -> "Popup ở màn hình chính, HyperIsland trong ứng dụng."
+                ConnectionPresentation.POPUP -> "Hiện bảng pin khi tai nghe kết nối lại."
+                ConnectionPresentation.ISLAND -> "Dùng thông báo kết nối gốc của Xiaomi."
+                ConnectionPresentation.BOTH -> "Cho phép cả hai kiểu hiển thị."
+                ConnectionPresentation.OFF -> "Tắt hai kiểu hiển thị kết nối của tai nghe này."
+            }
+            ActionRow(
+                mode.label() + if (mode == options.presentation) "  ✓" else "",
+                detail,
+            ) {
+                choosePresentation = false
+                setPresentation(mode)
             }
         }
     }
