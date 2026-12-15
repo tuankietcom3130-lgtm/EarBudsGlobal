@@ -1,0 +1,51 @@
+name: Build debug APK
+on:
+  push:
+    branches: [main, miuix-app]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.6.0'
+      - name: Install Android SDK
+        run: |
+          sdk="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$sdk/cmdline-tools"
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o command-line.zip
+          printf '%s\n' '004febf4fc1c08a429c3a8bb9811ce5b48c69652  command-line.zip' | sha1sum --check
+          unzip -q command-line.zip -d "$RUNNER_TEMP/android-cli"
+          mv "$RUNNER_TEMP/android-cli/cmdline-tools" "$sdk/cmdline-tools/latest"
+          rm command-line.zip
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          (set +o pipefail; yes | "$manager" --sdk_root="$sdk" --licenses)
+          "$manager" --sdk_root="$sdk" "platforms;android-37.2" "build-tools;36.0.0"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - name: Build and verify
+        run: |
+          gradle --no-daemon :protocol:testDebugUnitTest :integration:testDebugUnitTest :app:assembleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          unzip -Z1 "$apk" | grep -x 'META-INF/xposed/java_init.list'
+          unzip -Z1 "$apk" | grep -x 'META-INF/xposed/scope.list'
+          unzip -Z1 "$apk" | grep -x 'META-INF/xposed/module.prop'
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          cp "$apk" EarBudsGlobal-0.50-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EarBudsGlobal-0.50-debug
+          path: EarBudsGlobal-0.50-debug.apk
+          if-no-files-found: error

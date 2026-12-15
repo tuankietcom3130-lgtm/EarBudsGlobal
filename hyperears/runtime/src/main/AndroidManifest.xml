@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <queries>
+        <package android:name="com.android.bluetooth" />
+        <package android:name="com.milink.service" />
+        <package android:name="com.xiaomi.bluetooth" />
+    </queries>
+    <application android:name="dev.hyperears.HyperEarsApplication">
+        <activity android:name="dev.hyperears.MainActivity" android:exported="false"
+            android:label="Thiết bị đa hãng" android:launchMode="singleTop"
+            android:theme="@style/Theme.HyperEars" />
+        <activity android:name="dev.hyperears.presentation.BatteryReminderSettingsActivity"
+            android:exported="false" android:theme="@android:style/Theme.NoDisplay" />
+        <receiver android:name="dev.hyperears.presentation.BatteryReminderReceiver"
+            android:exported="true" android:permission="android.permission.BLUETOOTH_PRIVILEGED" />
+    </application>
+</manifest>

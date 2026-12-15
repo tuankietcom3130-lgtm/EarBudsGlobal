@@ -1,0 +1,3 @@
+[submodule "vendor/HyperEars"]
+	path = vendor/HyperEars
+	url = https://github.com/silverpoetry/HyperEars.git
