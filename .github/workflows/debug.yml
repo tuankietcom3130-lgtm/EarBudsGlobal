@@ -23,17 +23,15 @@ jobs:
       - name: Install Android SDK
         run: |
           sdk="$RUNNER_TEMP/android-sdk"
-          mkdir -p "$sdk/platforms" "$sdk/build-tools"
-          curl -fsSL --retry 3 https://dl.google.com/android/repository/platform-37.0_r02.zip -o platform.zip
-          curl -fsSL --retry 3 https://dl.google.com/android/repository/build-tools_r36_linux.zip -o build-tools.zip
-          sha256sum --check <<'CHECKS'
-          840b23e827f96e64aea4c89a1194aac3dc5f6bad37edb231c5c795d890330e8d  platform.zip
-          5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b  build-tools.zip
-          CHECKS
-          unzip -q platform.zip -d "$sdk/platforms"
-          unzip -q build-tools.zip -d "$sdk/build-tools"
-          mv "$sdk/build-tools/android-16" "$sdk/build-tools/36.0.0"
-          rm platform.zip build-tools.zip
+          mkdir -p "$sdk/cmdline-tools"
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o command-line.zip
+          printf '%s\n' '004febf4fc1c08a429c3a8bb9811ce5b48c69652  command-line.zip' | sha1sum --check
+          unzip -q command-line.zip -d "$RUNNER_TEMP/android-cli"
+          mv "$RUNNER_TEMP/android-cli/cmdline-tools" "$sdk/cmdline-tools/latest"
+          rm command-line.zip
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          (set +o pipefail; yes | "$manager" --sdk_root="$sdk" --licenses)
+          "$manager" --sdk_root="$sdk" "platforms;android-37.0" "build-tools;36.0.0"
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - name: Build and verify
         run: |
