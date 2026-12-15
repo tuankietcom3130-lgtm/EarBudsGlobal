@@ -16,8 +16,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.key
@@ -35,6 +37,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,7 +57,9 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -85,37 +93,48 @@ class MainActivity : ComponentActivity() {
         setContent {
             MiuixTheme(colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 var page by rememberSaveable { mutableStateOf(0) }
-                key(page) {
-                    val scroll = MiuixScrollBehavior()
-                    Scaffold(
-                        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-                        topBar = { TopAppBar(title = topTitles[page], scrollBehavior = scroll) },
-                        bottomBar = { EarbudsNavigation(page) { page = it } },
-                    ) { insets ->
-                        Box(Modifier.fillMaxSize().padding(insets)) {
-                            when (page) {
-                                0 -> EarbudsDashboard(
-                                    ui, enrolling, pending, notice, responding,
-                                    requestPermission = {
-                                        bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                                    },
-                                    openBluetooth = ::openBluetooth,
-                                    verify = ::verify,
-                                    changeMode = ::changeMode,
-                                    readBattery = { send(it.batteryRequest) },
-                                    openSettings = ::openSettings,
+                val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+                Box(Modifier.fillMaxSize()) {
+                    key(page) {
+                        val scroll = MiuixScrollBehavior()
+                        Scaffold(
+                            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+                            topBar = {
+                                GlassTopAppBar(
+                                    title = topTitles[page],
+                                    scrollBehavior = scroll,
+                                    backdrop = backdrop,
                                 )
-                                1 -> AppSettings(
-                                    options, ::setOption, checkedRoot, scopeBusy, responding,
-                                    scopeNotice, ::handleScopes,
-                                )
-                                2 -> AboutEarbuds(
-                                    version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
-                                    openLink = ::openLink,
-                                )
+                            },
+                        ) { insets ->
+                            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                                .padding(top = insets.calculateTopPadding())) {
+                                when (page) {
+                                    0 -> EarbudsDashboard(
+                                        ui, enrolling, pending, notice, responding,
+                                        requestPermission = {
+                                            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                        },
+                                        openBluetooth = ::openBluetooth,
+                                        verify = ::verify,
+                                        changeMode = ::changeMode,
+                                        readBattery = { send(it.batteryRequest) },
+                                        openSettings = ::openSettings,
+                                    )
+                                    1 -> AppSettings(
+                                        options, ::setOption, checkedRoot, scopeBusy, responding,
+                                        scopeNotice, backdrop, ::handleScopes,
+                                    )
+                                    2 -> AboutEarbuds(
+                                        version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+                                        openLink = ::openLink,
+                                    )
+                                }
                             }
                         }
                     }
+                    EarbudsNavigation(page, backdrop, Modifier.align(Alignment.BottomCenter),
+                        onRefresh = ::refreshDevices, onSelect = { page = it })
                 }
             }
         }
@@ -244,6 +263,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun refreshDevices() {
+        refresh()
+        ui.devices.mapNotNull { it.batteryRequest }.forEach { send(it) }
+    }
+
     private fun setOption(key: String, value: Boolean) {
         if (!DashboardBridge.setOption(this, key, value)) scopeNotice = "Chưa lưu được cài đặt."
         refresh()
@@ -315,22 +339,21 @@ private fun EarbudsDashboard(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { IntegrationStatus(responding, dashboard.devices.count { it.snapshot != null }) }
-        item { SmallTitle("Thiết bị") }
-        if (notice != null) item { Card { Text(notice) } }
+        if (notice != null) item { Card(insideMargin = PaddingValues(16.dp)) { Text(notice) } }
         if (!dashboard.allowed) {
             item {
-                Card {
+                Card(insideMargin = PaddingValues(16.dp)) {
                     Text("Cho phép truy cập thiết bị ở gần để chọn tai nghe đã ghép nối.")
                     TextButton("Cấp quyền Bluetooth", requestPermission)
                 }
             }
         } else if (dashboard.devices.isEmpty()) {
             item {
-                Card {
+                Card(insideMargin = PaddingValues(16.dp)) {
                     Text("Bật Bluetooth và ghép nối tai nghe trước.")
                     TextButton("Mở Bluetooth", openBluetooth)
                 }
@@ -338,7 +361,7 @@ private fun EarbudsDashboard(
         } else {
             val verified = dashboard.devices.filter { it.verified }
             val available = dashboard.devices.filterNot { it.verified }
-            if (verified.isNotEmpty()) item { SmallTitle("Tai nghe của bạn") }
+            if (verified.isNotEmpty()) item { SmallTitle("Tai nghe của bạn", insideMargin = PaddingValues(horizontal = 10.dp)) }
             items(verified, key = { it.device.address }) { earbud ->
                 DeviceCard(
                     earbud,
@@ -348,9 +371,9 @@ private fun EarbudsDashboard(
                     openSettings = { openSettings(earbud) },
                 )
             }
-            if (available.isNotEmpty()) item { SmallTitle("Thiết bị đã ghép nối") }
+            if (available.isNotEmpty()) item { SmallTitle("Thiết bị đã ghép nối", insideMargin = PaddingValues(horizontal = 10.dp)) }
             items(available, key = { it.device.address }) { earbud ->
-                Card {
+                Card(insideMargin = PaddingValues(16.dp)) {
                     Text(earbud.name, fontWeight = FontWeight.SemiBold)
                     TextButton(
                         text = if (enrolling == earbud.device.address) "Đang xác minh…" else "Xác minh tai nghe",
@@ -373,12 +396,27 @@ private fun DeviceCard(
 ) {
     val snapshot = earbud.snapshot
     val mode = snapshot?.getInt("mode", -1) ?: -1
-    Card {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(16.dp),
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(earbud.name, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-            if (snapshot == null) {
-                Text("Đã xác minh · Đang chờ phiên Bluetooth")
-            } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(earbud.name, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (snapshot == null) "REDMI Buds 8 Lite · Chờ kết nối"
+                    else "REDMI Buds 8 Lite · Đã kết nối",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            Image(
+                painter = painterResource(R.drawable.redmi_buds_8_lite),
+                contentDescription = "REDMI Buds 8 Lite với hộp sạc mở",
+                modifier = Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(16.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            if (snapshot != null) {
                 val battery = snapshot.getIntArray("battery")
                 val retained = snapshot.getIntArray("batteryRetained")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -402,7 +440,7 @@ private fun DeviceCard(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(2 to "Xuyên âm", 1 to "Chống ồn", 0 to "Tắt").forEach { (value, label) ->
                         TextButton(
-                            text = if (mode == value) "✓ " + label else label,
+                            text = label,
                             modifier = Modifier.weight(1f),
                             insideMargin = PaddingValues(3.dp),
                             colors = if (mode == value) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),

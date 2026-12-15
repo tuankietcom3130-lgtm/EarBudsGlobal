@@ -4,25 +4,29 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.20")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
     }
 }
 
 plugins {
-    id("com.android.application") version "9.2.1"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.3.20"
+    id("com.android.application") version "9.5.3"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
 }
 
 android {
     namespace = "io.github.dalibuds"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.dalibuds.reconnect"
         minSdk = 31
         targetSdk = 34
-        versionCode = 39
-        versionName = "0.39-debug"
+        versionCode = 40
+        versionName = "0.40-debug"
     }
 
     buildFeatures { compose = true }
@@ -52,5 +56,8 @@ dependencies {
     implementation(files(hookJar).builtBy(compileHook))
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.0")
+    val miuix = "0.9.5-rc06"
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:$miuix")
+    implementation("top.yukonga.miuix.kmp:miuix-glass-android:$miuix")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuix")
 }

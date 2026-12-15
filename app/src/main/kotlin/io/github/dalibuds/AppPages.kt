@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,26 +20,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 internal val topTitles = listOf("EarBuds Global", "Cài đặt", "Giới thiệu")
 private val navigationLabels = listOf("Trang chủ", "Cài đặt", "Giới thiệu")
-private val navigationIcons = listOf(R.drawable.nav_devices, R.drawable.nav_settings, R.drawable.nav_about)
 private const val REPOSITORY = "https://github.com/tuankietcom3130-lgtm/EarBudsGlobal"
 
 internal data class IntegrationOptions(
@@ -48,20 +58,38 @@ internal data class IntegrationOptions(
 )
 
 @Composable
-internal fun EarbudsNavigation(page: Int, onSelect: (Int) -> Unit) {
-    FloatingNavigationBar(
-        horizontalOutSidePadding = 28.dp,
-        mode = FloatingNavigationBarDisplayMode.IconAndText,
-    ) {
-        navigationLabels.forEachIndexed { index, label ->
-            FloatingNavigationBarItem(
-                selected = page == index,
-                onClick = { onSelect(index) },
-                icon = ImageVector.vectorResource(navigationIcons[index]),
-                label = label,
-            )
-        }
+internal fun EarbudsNavigation(
+    page: Int,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+    onRefresh: () -> Unit,
+    onSelect: (Int) -> Unit,
+) {
+    val items = remember {
+        listOf(MiuixIcons.Symbol.HomeScreen, MiuixIcons.Symbol.Settings, MiuixIcons.Symbol.Info)
+            .mapIndexed { index, symbol ->
+                GlassNavigationItem(symbol.toImageVector(), label = navigationLabels[index])
+            }
     }
+    GlassNavigationBar(
+        items = items,
+        selectedIndex = page,
+        onSelect = onSelect,
+        backdrop = backdrop,
+        modifier = modifier.padding(horizontal = 20.dp),
+        trailingAction = if (page == 0) {
+            {
+                GlassIconButton(
+                    onClick = onRefresh,
+                    backdrop = backdrop,
+                    size = GlassNavigationBarDefaults.Height,
+                ) {
+                    Symbol(MiuixIcons.Symbol.Refresh, "Cập nhật thiết bị",
+                        tint = MiuixTheme.colorScheme.onBackground)
+                }
+            }
+        } else null,
+    )
 }
 
 @Composable
@@ -70,33 +98,53 @@ internal fun IntegrationStatus(responding: Set<ScopeTarget>, connected: Int) {
     val miLink = ScopeTarget.MiLink in responding
     val ready = bluetooth && miLink
     val dark = isSystemInDarkTheme()
-    val background = when {
-        ready && dark -> Color(0xFF1C3931)
-        ready -> Color(0xFFE0F5E9)
-        dark -> Color(0xFF38301B)
-        else -> Color(0xFFFFF1D5)
+    val accent = if (ready) {
+        if (dark) Color(0xFF82DBAC) else Color(0xFF146942)
+    } else {
+        if (dark) Color(0xFFF2CD74) else Color(0xFF805910)
     }
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = background)) {
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(
-                text = when {
-                    !bluetooth -> "Đang chờ Bluetooth Xiaomi"
-                    !miLink -> "Đang chờ MiLink"
-                    else -> "Tích hợp đang phản hồi"
-                },
-                fontSize = 21.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                when {
-                    !bluetooth -> "Bật phạm vi Bluetooth Xiaomi trong LSPosed rồi nạp lại tiến trình."
-                    !miLink -> "Bluetooth đã phản hồi. Mở Trung tâm thiết bị để nạp MiLink."
-                    else -> "Bluetooth Xiaomi và MiLink đã phản hồi từ khi mở phiên mô-đun."
-                },
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            Text(connected.toString() + " tai nghe có phiên điều khiển", fontSize = 14.sp)
+    val background = if (ready) {
+        if (dark) Color(0xFF19352C) else Color(0xFFE0F5E9)
+    } else {
+        if (dark) Color(0xFF39301D) else Color(0xFFFFF1D5)
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 17.dp),
+        colors = CardDefaults.defaultColors(color = background),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(
+                    text = when {
+                        !bluetooth -> "Chờ Bluetooth Xiaomi"
+                        !miLink -> "Chờ MiLink"
+                        else -> "Tích hợp đang hoạt động"
+                    },
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    when {
+                        !bluetooth -> "Kiểm tra phạm vi Bluetooth Xiaomi trong Cài đặt."
+                        !miLink -> "Mở Trung tâm thiết bị để nạp MiLink."
+                        else -> "Bluetooth Xiaomi và MiLink đã phản hồi."
+                    },
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            Symbol(if (ready) MiuixIcons.Symbol.AuthenticityCheck else MiuixIcons.Symbol.Info,
+                contentDescription = null, modifier = Modifier.size(40.dp), tint = accent)
         }
+        Text(
+            if (connected == 0) "Chưa có tai nghe đang điều khiển"
+            else connected.toString() + " tai nghe đang điều khiển",
+            modifier = Modifier.padding(top = 14.dp),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = accent,
+        )
     }
 }
 
@@ -108,12 +156,13 @@ internal fun AppSettings(
     busy: Boolean,
     responding: Set<ScopeTarget>,
     notice: String?,
+    backdrop: Backdrop,
     restart: (List<ScopeTarget>) -> Unit,
 ) {
     var confirmation by remember { mutableStateOf<List<ScopeTarget>?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
@@ -165,7 +214,8 @@ internal fun AppSettings(
             }
         }
     }
-    WindowDialog(
+    GlassDialog(
+        backdrop = backdrop,
         show = confirmation != null,
         title = "Nạp lại phạm vi",
         summary = confirmation?.joinToString { it.label },
@@ -187,7 +237,7 @@ internal fun AppSettings(
 internal fun AboutEarbuds(version: String, openLink: (String) -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -216,7 +266,7 @@ internal fun AboutEarbuds(version: String, openLink: (String) -> Unit) {
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         SmallTitle(title)
-        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(vertical = 5.dp), content = content)
+        GlassCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(vertical = 5.dp), content = content)
     }
 }
 
@@ -241,6 +291,7 @@ private fun ActionRow(title: String, detail: String, enabled: Boolean = true, on
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         InfoRow(title, detail, Modifier.weight(1f))
-        Text("›", fontSize = 24.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        Symbol(MiuixIcons.Symbol.ChevronForward, null, Modifier.size(18.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }

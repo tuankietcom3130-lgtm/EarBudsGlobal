@@ -19,7 +19,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: '9.4.1'
+          gradle-version: '9.6.0'
       - name: Install Android SDK
         run: |
           sdk="$RUNNER_TEMP/android-sdk"
@@ -31,7 +31,7 @@ jobs:
           rm command-line.zip
           manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
           (set +o pipefail; yes | "$manager" --sdk_root="$sdk" --licenses)
-          "$manager" --sdk_root="$sdk" "platforms;android-37.0" "build-tools;36.0.0"
+          "$manager" --sdk_root="$sdk" "platforms;android-37.2" "build-tools;36.0.0"
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - name: Build and verify
         run: |
@@ -41,9 +41,9 @@ jobs:
           unzip -Z1 "$apk" | grep -x 'META-INF/xposed/scope.list'
           unzip -Z1 "$apk" | grep -x 'META-INF/xposed/module.prop'
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
-          cp "$apk" EarBudsGlobal-0.39-debug.apk
+          cp "$apk" EarBudsGlobal-0.40-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: EarBudsGlobal-0.39-debug
-          path: EarBudsGlobal-0.39-debug.apk
+          name: EarBudsGlobal-0.40-debug
+          path: EarBudsGlobal-0.40-debug.apk
           if-no-files-found: error

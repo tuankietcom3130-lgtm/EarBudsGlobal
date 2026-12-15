@@ -4,7 +4,13 @@
 
 Ghép nối và kết nối tai nghe trong Bluetooth, mở EarBuds Global, cấp quyền Thiết bị ở gần rồi xác minh tai nghe. Sau khi lưu, đóng/mở hộp để tạo phiên mới. Bật ba phạm vi của mô-đun trong LSPosed để dùng tích hợp HyperOS.
 
-Debug APK được build từ GitHub Actions. Build cục bộ với JDK 17, Gradle 9.4.1, Android SDK 37 và `gradle :app:assembleDebug`. Chữ ký debug GitHub khác bản 0.37 thử nghiệm.
+Debug APK được build từ GitHub Actions. Build cục bộ với JDK 17, Gradle 9.6.0, Android SDK 37.2 và `gradle :app:assembleDebug`. Chữ ký debug GitHub khác bản 0.37 thử nghiệm.
+
+## 0.40 debug
+
+Trang chủ dùng thẻ trạng thái và thẻ thiết bị có ảnh REDMI Buds 8 Lite.
+Thanh tab, tiêu đề và hộp thoại xác nhận dùng Miuix Glass 0.9.5-rc06,
+cùng bộ Miuix Symbols. Hình sản phẩm lấy từ [Xiaomi Global](https://www.mi.com/global/product/redmi-buds-8-lite/).
 
 ## 0.39 debug
 
