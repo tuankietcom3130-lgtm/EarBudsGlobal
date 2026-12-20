@@ -48,6 +48,7 @@ final class FastConnectPopup {
     private static final long RECONNECT_WINDOW_MS = 10000;
     private static final int MAX_BATTERY_ATTEMPTS = 3;
     private static final long BATTERY_PROBE_TIMEOUT_MS = 2500;
+    private static final long SURFACE_COMMAND_TIMEOUT_MS = 4500;
     private static final int MSG_START_BLE_SCAN = 2;
     private static final int MSG_BLE_SCAN_RESULT = 17;
     private static final int MSG_SHOW_MIUI_NOTIFICATION_STATEBAR = 33;
@@ -641,8 +642,8 @@ final class FastConnectPopup {
 
     static void recordStage(Context context, String stage) {
         try (FileOutputStream out = context.createDeviceProtectedStorageContext()
-                .openFileOutput("dali-buds-popup-0.52.txt", Context.MODE_APPEND)) {
-            String marker = "0.52 pid=" + android.os.Process.myPid() + " " + stage + "\n";
+                .openFileOutput("dali-buds-popup-0.53.txt", Context.MODE_APPEND)) {
+            String marker = "0.53 pid=" + android.os.Process.myPid() + " " + stage + "\n";
             out.write(marker.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Unable to record Fast Connect startup", error);
@@ -904,6 +905,7 @@ final class FastConnectPopup {
     private void clearSurface(DeviceSession deviceSession, BluetoothDevice device) {
         boolean posted = deviceSession.surfaceConnected;
         deviceSession.surfaceConnected = false;
+        deviceSession.surfaceStatusPending = false;
         deviceSession.surfaceBattery = null;
         deviceSession.surfaceBatteryAt = 0;
         deviceSession.retainedLeftPercent = -1;
@@ -920,7 +922,14 @@ final class FastConnectPopup {
         FocusCard.cancel(bluetoothApp, device);
     }
 
-    private void updateSurface(DeviceSession deviceSession, BluetoothDevice device, int selection, long window) {
+    private synchronized void updateSurface(DeviceSession deviceSession, BluetoothDevice device, int selection, long window) {
+        boolean statusRefresh = selection == READ_SURFACE_STATUS;
+        if (!deviceSession.surfaceConnected || window != deviceSession.reconnectAt) return;
+        if (statusRefresh) {
+            if (deviceSession.surfaceStatusPending) return;
+            deviceSession.surfaceStatusPending = true;
+        }
+        long timeoutMs = selection >= -1 ? SURFACE_COMMAND_TIMEOUT_MS : BATTERY_PROBE_TIMEOUT_MS;
         deviceSession.batteryWorker.execute(() -> {
             synchronized (this) {
                 if (!deviceSession.surfaceConnected || window != deviceSession.reconnectAt) return;
@@ -932,17 +941,21 @@ final class FastConnectPopup {
                     } catch (IOException ignored) {
                         // The session may already be closed.
                     }
-                }, BATTERY_PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                }, timeoutMs, TimeUnit.MILLISECONDS);
                 int mode = -1;
                 EarbudConnection.BatteryLevels battery = null;
                 try {
                     session.open();
                     if (selection == READ_SURFACE_STATUS) {
-                        battery = session.readBatteryLevels();
                         try {
                             mode = session.readNoiseMode();
                         } catch (IOException error) {
-                            Log.d(FocusCard.TAG, "Không lấy được trạng thái ANC khi làm mới", error);
+                            trace(deviceSession, "Surface ANC refresh failed: " + error.getMessage());
+                        }
+                        try {
+                            battery = session.readBatteryLevels();
+                        } catch (IOException error) {
+                            Log.d(FocusCard.TAG, "Không lấy được trạng thái pin khi làm mới", error);
                         }
                     } else if (selection == READ_SURFACE_ANC) {
                         mode = session.readNoiseMode();
@@ -961,14 +974,17 @@ final class FastConnectPopup {
                         if (measured != null) {
                             deviceSession.recordBattery(measured, SystemClock.elapsedRealtime());
                         }
-                        deviceSession.surfaceMode = confirmed;
+                        if (confirmed >= 0) {
+                            deviceSession.surfaceMode = confirmed;
+                            trace(deviceSession, "Surface ANC confirmed: " + confirmed);
+                        }
                         if (selection >= 0) recordSurfaceAncResult(deviceSession);
-                        if (confirmed >= 0) trace(deviceSession, "Surface ANC confirmed: " + confirmed);
                         publishMiLinkState(deviceSession, device);
                     }
                 });
             } catch (IOException | RuntimeException error) {
                 Log.w(FocusCard.TAG, "Buds surface request failed: " + selection, error);
+                trace(deviceSession, "Surface request " + selection + " failed: " + error.getMessage());
                 if (selection >= 0) bluetoothApp.getMainExecutor().execute(() -> {
                     synchronized (FastConnectPopup.this) {
                         if (!deviceSession.surfaceConnected || deviceSession.reconnectAt != window) return;
@@ -977,6 +993,10 @@ final class FastConnectPopup {
                         publishMiLinkState(deviceSession, device);
                     }
                 });
+            } finally {
+                if (statusRefresh) synchronized (this) {
+                    if (deviceSession.reconnectAt == window) deviceSession.surfaceStatusPending = false;
+                }
             }
         });
     }

@@ -89,11 +89,12 @@ public final class ProtocolCheck {
     private static void verifyRuntimeAncDecoding() throws Exception {
         HexFormat hex = HexFormat.of();
         for (int mode = 0; mode <= 2; mode++) {
-            if (BudsSession.decodeRuntimeNoiseMode(new byte[] {3, 9, (byte) mode, 1}) != mode) {
+            if (BudsSession.decodeRuntimeNoiseMode(new byte[] {2, 9, (byte) mode}) != mode
+                    || BudsSession.decodeRuntimeNoiseMode(new byte[] {3, 9, (byte) mode, 1}) != mode) {
                 throw new AssertionError("Unexpected Buds 8 Lite ANC mode " + mode);
             }
         }
-        for (String malformed : new String[] {"020901", "03090300", "030900"}) {
+        for (String malformed : new String[] {"0109", "020903", "03090300", "030900"}) {
             try {
                 BudsSession.decodeRuntimeNoiseMode(hex.parseHex(malformed));
                 throw new AssertionError("Accepted incomplete or unknown ANC state: " + malformed);

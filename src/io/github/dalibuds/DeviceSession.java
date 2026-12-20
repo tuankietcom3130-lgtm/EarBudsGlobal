@@ -34,6 +34,7 @@ final class DeviceSession {
     boolean batteryPopupRequested;
     int surfaceMode = -1;
     boolean surfaceConnected;
+    boolean surfaceStatusPending;
     EarbudConnection.BatteryLevels surfaceBattery;
     PendingIntent surfaceBatteryRequest;
     long surfaceBatteryAt;
