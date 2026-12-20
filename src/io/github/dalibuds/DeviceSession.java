@@ -33,6 +33,7 @@ final class DeviceSession {
     int measuredRightPercent = -1;
     boolean batteryPopupRequested;
     int surfaceMode = -1;
+    XiaomiAncSession xiaomiAnc;
     boolean surfaceConnected;
     boolean surfaceStatusPending;
     EarbudConnection.BatteryLevels surfaceBattery;

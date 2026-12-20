@@ -22,6 +22,7 @@ import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Message;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -67,6 +68,7 @@ final class FastConnectPopup {
     private static final int READ_SURFACE_STATUS = -3;
     private static final int READ_SURFACE_ANC = -2;
     private final Map<String, DeviceSession> sessions = new HashMap<>();
+    private Handler xiaomiAncWorker;
 
     private synchronized DeviceSession findSession(BluetoothDevice device) {
         return EarbudAdapters.forDevice(device) == null ? null : findSession(device.getAddress());
@@ -904,6 +906,11 @@ final class FastConnectPopup {
 
     private void clearSurface(DeviceSession deviceSession, BluetoothDevice device) {
         boolean posted = deviceSession.surfaceConnected;
+        XiaomiAncSession xiaomiAnc = deviceSession.xiaomiAnc;
+        if (xiaomiAnc != null) {
+            deviceSession.xiaomiAnc = null;
+            xiaomiAncWorker.post(xiaomiAnc::close);
+        }
         deviceSession.surfaceConnected = false;
         deviceSession.surfaceStatusPending = false;
         deviceSession.surfaceBattery = null;
@@ -925,6 +932,11 @@ final class FastConnectPopup {
     private synchronized void updateSurface(DeviceSession deviceSession, BluetoothDevice device, int selection, long window) {
         boolean statusRefresh = selection == READ_SURFACE_STATUS;
         if (!deviceSession.surfaceConnected || window != deviceSession.reconnectAt) return;
+        boolean useXiaomiAnc = XiaomiAncSession.supports(deviceSession.adapter);
+        if (useXiaomiAnc) {
+            requestXiaomiAnc(deviceSession, device, selection, window);
+            if (!statusRefresh) return;
+        }
         if (statusRefresh) {
             if (deviceSession.surfaceStatusPending) return;
             deviceSession.surfaceStatusPending = true;
@@ -947,10 +959,12 @@ final class FastConnectPopup {
                 try {
                     session.open();
                     if (selection == READ_SURFACE_STATUS) {
-                        try {
-                            mode = session.readNoiseMode();
-                        } catch (IOException error) {
-                            trace(deviceSession, "Surface ANC refresh failed: " + error.getMessage());
+                        if (!useXiaomiAnc) {
+                            try {
+                                mode = session.readNoiseMode();
+                            } catch (IOException error) {
+                                trace(deviceSession, "Surface ANC refresh failed: " + error.getMessage());
+                            }
                         }
                         try {
                             battery = session.readBatteryLevels();
@@ -999,6 +1013,28 @@ final class FastConnectPopup {
                 }
             }
         });
+    }
+
+    private void requestXiaomiAnc(DeviceSession session, BluetoothDevice device, int selection, long window) {
+        if (xiaomiAncWorker == null) {
+            HandlerThread thread = new HandlerThread("EarBudsGlobal Xiaomi ANC");
+            thread.start();
+            xiaomiAncWorker = new Handler(thread.getLooper());
+        }
+        if (session.xiaomiAnc == null) {
+            session.xiaomiAnc = new XiaomiAncSession(bluetoothApp, device, xiaomiAncWorker,
+                    (mode, finished) -> bluetoothApp.getMainExecutor().execute(() -> {
+                        synchronized (FastConnectPopup.this) {
+                            if (!session.surfaceConnected || window != session.reconnectAt) return;
+                            if (mode >= 0) session.surfaceMode = mode;
+                            if (finished) recordSurfaceAncResult(session);
+                            publishMiLinkState(session, device);
+                        }
+                    }));
+        }
+        XiaomiAncSession xiaomiAnc = session.xiaomiAnc;
+        boolean headset = session.headsetState == BluetoothProfile.STATE_CONNECTED;
+        xiaomiAncWorker.post(() -> xiaomiAnc.request(selection, headset));
     }
 
     private void recordSurfaceAncResult(DeviceSession deviceSession) {

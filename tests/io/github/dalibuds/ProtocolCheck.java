@@ -23,6 +23,7 @@ public final class ProtocolCheck {
         expectBattery(hex.parseHex("040764"), -1, -1, -1);
         verifyMiLinkCharging();
         verifyRuntimeAncDecoding();
+        verifyXiaomiAncReports();
         verifyMiLinkAncMapping();
         verifyDeviceSessions();
         verifyConnectionPresentation();
@@ -100,6 +101,20 @@ public final class ProtocolCheck {
                 throw new AssertionError("Accepted incomplete or unknown ANC state: " + malformed);
             } catch (java.io.IOException expected) {
                 // Unknown state must not be interpreted as Off or ANC.
+            }
+        }
+    }
+
+    private static void verifyXiaomiAncReports() {
+        String[] reports = {"0000", "0104", "02"};
+        for (int mode = 0; mode < reports.length; mode++) {
+            if (XiaomiAncSession.parseReportedMode(reports[mode]) != mode) {
+                throw new AssertionError("Incorrect Xiaomi ANC mode for " + reports[mode]);
+            }
+        }
+        for (String value : new String[] {null, "", "0", "010", "0300", "010G"}) {
+            if (XiaomiAncSession.parseReportedMode(value) != -1) {
+                throw new AssertionError("Invalid Xiaomi ANC report accepted: " + value);
             }
         }
     }
