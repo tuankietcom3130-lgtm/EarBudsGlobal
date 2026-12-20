@@ -22,6 +22,7 @@ public final class ProtocolCheck {
         expectBattery(hex.parseHex("040765ffff"), -1, -1, -1);
         expectBattery(hex.parseHex("040764"), -1, -1, -1);
         verifyMiLinkCharging();
+        verifyRuntimeAncDecoding();
         verifyMiLinkAncMapping();
         verifyDeviceSessions();
         verifyConnectionPresentation();
@@ -82,6 +83,23 @@ public final class ProtocolCheck {
         if (first.reconnectAt == previous || second.reconnectAt != previous
                 || first.smartPresentation || first.islandDispatched) {
             throw new AssertionError("Reconnect did not invalidate only the old session");
+        }
+    }
+
+    private static void verifyRuntimeAncDecoding() throws Exception {
+        HexFormat hex = HexFormat.of();
+        for (int mode = 0; mode <= 2; mode++) {
+            if (BudsSession.decodeRuntimeNoiseMode(new byte[] {3, 9, (byte) mode, 1}) != mode) {
+                throw new AssertionError("Unexpected Buds 8 Lite ANC mode " + mode);
+            }
+        }
+        for (String malformed : new String[] {"020901", "03090300", "030900"}) {
+            try {
+                BudsSession.decodeRuntimeNoiseMode(hex.parseHex(malformed));
+                throw new AssertionError("Accepted incomplete or unknown ANC state: " + malformed);
+            } catch (java.io.IOException expected) {
+                // Unknown state must not be interpreted as Off or ANC.
+            }
         }
     }
 

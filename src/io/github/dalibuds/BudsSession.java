@@ -106,8 +106,13 @@ final class BudsSession implements EarbudConnection {
     }
 
     @Override public int readNoiseMode() throws IOException {
-        byte[] noise = findTlv(request(GET_RUNTIME, 255, 255, 255, 255).data, 9);
-        if (noise.length == 0) throw new IOException("Tai nghe không trả trạng thái chống ồn");
+        return decodeRuntimeNoiseMode(request(GET_RUNTIME, 255, 255, 255, 255).data);
+    }
+
+    static int decodeRuntimeNoiseMode(byte[] payload) throws IOException {
+        byte[] noise = findTlv(payload, 9);
+        // BudsLink's runtime ANC report contains the mode followed by its strength.
+        if (noise.length < 2) throw new IOException("Tai nghe không trả đủ trạng thái chống ồn");
         int mode = noise[0] & 255;
         if (mode > 2) throw new IOException("Chế độ chống ồn chưa được nhận diện");
         return mode;

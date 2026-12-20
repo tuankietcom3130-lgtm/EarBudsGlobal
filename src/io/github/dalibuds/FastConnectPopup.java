@@ -63,7 +63,7 @@ final class FastConnectPopup {
     private volatile ConnectionPresentation presentation = ConnectionPresentation.BOTH;
     private boolean focusEnabled = true;
     private static final String SURFACE_ACTION = "io.github.dalibuds.NOISE.";
-    private static final int READ_SURFACE_BATTERY = -3;
+    private static final int READ_SURFACE_STATUS = -3;
     private static final int READ_SURFACE_ANC = -2;
     private final Map<String, DeviceSession> sessions = new HashMap<>();
 
@@ -641,8 +641,8 @@ final class FastConnectPopup {
 
     static void recordStage(Context context, String stage) {
         try (FileOutputStream out = context.createDeviceProtectedStorageContext()
-                .openFileOutput("dali-buds-popup-0.51.txt", Context.MODE_APPEND)) {
-            String marker = "0.51 pid=" + android.os.Process.myPid() + " " + stage + "\n";
+                .openFileOutput("dali-buds-popup-0.52.txt", Context.MODE_APPEND)) {
+            String marker = "0.52 pid=" + android.os.Process.myPid() + " " + stage + "\n";
             out.write(marker.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Unable to record Fast Connect startup", error);
@@ -834,7 +834,7 @@ final class FastConnectPopup {
 
     private void watchSurfaceActions(Application app) {
         IntentFilter filter = new IntentFilter();
-        for (int i = READ_SURFACE_BATTERY; i <= 2; i++) filter.addAction(SURFACE_ACTION + i);
+        for (int i = READ_SURFACE_STATUS; i <= 2; i++) filter.addAction(SURFACE_ACTION + i);
         app.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE,
@@ -844,7 +844,7 @@ final class FastConnectPopup {
                 int mode = intent.getIntExtra("mode", Integer.MIN_VALUE);
                 long window = intent.getLongExtra("session", -1);
                 if (window != deviceSession.reconnectAt) return;
-                if (mode == READ_SURFACE_BATTERY || (mode >= -1 && mode <= 2)) {
+                if (mode == READ_SURFACE_STATUS || (mode >= -1 && mode <= 2)) {
                     updateSurface(deviceSession, device, mode, window);
                 }
             }
@@ -863,7 +863,7 @@ final class FastConnectPopup {
                 deviceSession.surfaceActions[i + 1] = surfaceAction(app, device, i, deviceSession.reconnectAt);
             }
             deviceSession.surfaceBatteryRequest =
-                    surfaceAction(app, device, READ_SURFACE_BATTERY, deviceSession.reconnectAt);
+                    surfaceAction(app, device, READ_SURFACE_STATUS, deviceSession.reconnectAt);
             deviceSession.surfaceConnected = true;
         }
         publishMiLinkState(deviceSession, device);
@@ -937,8 +937,13 @@ final class FastConnectPopup {
                 EarbudConnection.BatteryLevels battery = null;
                 try {
                     session.open();
-                    if (selection == READ_SURFACE_BATTERY) {
+                    if (selection == READ_SURFACE_STATUS) {
                         battery = session.readBatteryLevels();
+                        try {
+                            mode = session.readNoiseMode();
+                        } catch (IOException error) {
+                            Log.d(FocusCard.TAG, "Không lấy được trạng thái ANC khi làm mới", error);
+                        }
                     } else if (selection == READ_SURFACE_ANC) {
                         mode = session.readNoiseMode();
                     } else {
@@ -953,13 +958,12 @@ final class FastConnectPopup {
                 bluetoothApp.getMainExecutor().execute(() -> {
                     synchronized (FastConnectPopup.this) {
                         if (!deviceSession.surfaceConnected || deviceSession.reconnectAt != window) return;
-                        if (selection == READ_SURFACE_BATTERY) {
+                        if (measured != null) {
                             deviceSession.recordBattery(measured, SystemClock.elapsedRealtime());
-                        } else {
-                            deviceSession.surfaceMode = confirmed;
-                            if (selection >= 0) recordSurfaceAncResult(deviceSession);
-                            trace(deviceSession, "Surface ANC confirmed: " + confirmed);
                         }
+                        deviceSession.surfaceMode = confirmed;
+                        if (selection >= 0) recordSurfaceAncResult(deviceSession);
+                        if (confirmed >= 0) trace(deviceSession, "Surface ANC confirmed: " + confirmed);
                         publishMiLinkState(deviceSession, device);
                     }
                 });
@@ -968,6 +972,7 @@ final class FastConnectPopup {
                 if (selection >= 0) bluetoothApp.getMainExecutor().execute(() -> {
                     synchronized (FastConnectPopup.this) {
                         if (!deviceSession.surfaceConnected || deviceSession.reconnectAt != window) return;
+                        deviceSession.surfaceMode = -1;
                         recordSurfaceAncResult(deviceSession);
                         publishMiLinkState(deviceSession, device);
                     }

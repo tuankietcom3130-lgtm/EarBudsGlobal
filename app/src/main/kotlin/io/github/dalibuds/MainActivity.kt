@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity() {
                 handler.removeCallbacks(expireCommand)
                 pending = null
                 if (snapshot.getInt("mode", -1) != waiting.mode) {
-                    notice = "Tai nghe giữ chế độ cũ. Kiểm tra tai nghe đã đeo và thử lại."
+                    notice = "Tai nghe chưa xác nhận chế độ đã chọn."
                 }
             }
         }
@@ -296,7 +296,7 @@ class MainActivity : ComponentActivity() {
     private fun changeMode(earbud: Earbud, mode: Int) {
         val snapshot = earbud.snapshot ?: return
         val action = snapshot.getParcelableArray("actions")?.getOrNull(mode + 1) as? PendingIntent
-        if (pending != null || snapshot.getInt("mode", -1) == mode) return
+        if (pending != null) return
         notice = null
         if (send(action)) {
             pending = PendingMode(earbud.device.address, snapshot.getLong("session"),

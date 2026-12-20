@@ -123,7 +123,7 @@ public final class FocusPopupActivity extends Activity {
     }
 
     private void selectMode(int mode) {
-        if (state == null || pendingMode >= 0 || mode == state.getInt("mode", -1)) return;
+        if (state == null || pendingMode >= 0) return;
         PendingIntent[] actions = state.getParcelableArray("actions", PendingIntent.class);
         pendingAt = SystemClock.elapsedRealtime();
         if (actions == null || actions.length != 4 || !send(actions[mode + 1])) {
